@@ -144,6 +144,7 @@ class Ledger
         $row->imprest = ImprestFunds::movement($id);
         $row->custody = CashCustody::transfer($id);
         $row->currency=$row->currency??self::book($company)->currency;
+        $row->approval_exempt = ApprovalFlow::directPosting(request(),$company,'journal',$id);
         $row->approval = ApprovalFlow::approval($company,'journal',$id);
         $row->total = self::money((int) $lines->sum('debit_minor'));
         $row->reversal_id = DB::table('accounting_journals')->where('reversal_of', $id)->value('id');

@@ -17,7 +17,7 @@ import AdminDialog from '../../AdminDialog.vue';
 import {requestKey} from './requestKey';
 const props=defineProps<{kind:'cash_receipt'|'cash_payment';company:number;book:any;accounts:any[];canManage:boolean;canAdmin:boolean;csrf?:string}>();
 const emit=defineEmits(['notice','changed','setup','single','imprest']);
-const requiresApproval=computed(()=>needsApproval(props.book,props.kind));
+const requiresApproval=computed(()=>!editor.value?.approval_exempt&&needsApproval(props.book,props.kind));
 const receipt=computed(()=>props.kind==='cash_receipt'),title=computed(()=>receipt.value?'Cash receipt vouchers':'Cash payment vouchers');
 const today=new Date().toLocaleDateString('en-CA'),data=ref<any>(null),editor=ref<any>(null),page=ref(1),status=ref(''),search=ref(''),loading=ref(false),busy=ref(false),error=ref(''),formError=ref(''),confirm=ref(''),reason=ref(''),reverseDate=ref(today);
 const cash=computed(()=>props.accounts.filter(a=>!a.imprest_fund&&a.active&&!a.is_group&&a.root_type==='Asset'&&a.account_type==='Cash'));

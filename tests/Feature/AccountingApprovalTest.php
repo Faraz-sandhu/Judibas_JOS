@@ -60,6 +60,34 @@ class AccountingApprovalTest extends TestCase
         return $this->post('/accounting/api/approvals/'.$a->id.'/signed-copy',['company_id'=>$this->company,'version'=>$a->version,'note'=>'CEO stamped and signed this paper voucher.','signed_copy'=>\Illuminate\Http\UploadedFile::fake()->create('ceo-signed.pdf',10,'application/pdf')],['Accept'=>'application/json']);
     }
 
+    public function test_super_admin_posts_own_journal_without_approval(): void
+    {
+        $j=$this->draft();
+        $this->assertTrue($j['approval_exempt']);
+        $this->postJson('/accounting/api/journals/'.$j['id'].'/post',['company_id'=>$this->company,'version'=>$j['version']])->assertOk();
+        $this->assertDatabaseHas('accounting_journals',['id'=>$j['id'],'status'=>'posted']);
+        $this->assertDatabaseMissing('accounting_approvals',['document_type'=>'journal','document_id'=>$j['id']]);
+    }
+
+    public function test_super_admin_cannot_bypass_staff_journal_approval(): void
+    {
+        $this->asUser($this->member('finance_officer'));
+        $j=$this->draft();
+        $this->actingAs(User::factory()->create())->withSession(['judibas_admin'=>true]);
+        $this->json('POST','/accounting/api/journals/'.$j['id'].'/post',['company_id'=>$this->company,'version'=>$j['version']])->assertStatus(422);
+        $this->assertDatabaseHas('accounting_journals',['id'=>$j['id'],'status'=>'draft']);
+    }
+
+    public function test_super_admin_own_receipt_still_needs_payment_proof(): void
+    {
+        $j=$this->draft();
+        DB::table('accounting_journals')->where('id',$j['id'])->update(['kind'=>'cash_receipt','voucher_person'=>'Receipt test']);
+        $url='/accounting/api/journals/'.$j['id'].'/post';$payload=['company_id'=>$this->company,'version'=>$j['version']];
+        $this->json('POST',$url,$payload)->assertStatus(422)->assertJsonFragment(['message'=>'Attach a payment proof for the current saved voucher before forwarding or posting. JV, opening, Income and Expense voucher types are exempt.']);
+        $this->postJson($url,$payload)->assertOk();
+        $this->assertDatabaseHas('accounting_journals',['id'=>$j['id'],'status'=>'posted']);
+    }
+
     public function test_paper_workflow_requires_head_office_review_officer_confirmation_and_super_admin_posting():void
     {
         $maker=$this->member('finance_officer');$manager=$this->member('senior_finance_manager');
@@ -146,6 +174,7 @@ class AccountingApprovalTest extends TestCase
 
     private function finish(object $a): void
     {
+        $this->withSession(['judibas_admin'=>true]);
         if($a->workflow_mode==='paper'){$this->attach($a)->assertOk();$this->finishSigned($a);return;}
         foreach (['approve','approve','approve','post'] as $action) {
             $this->decision($this->latest($a),$action)->assertOk();
@@ -154,9 +183,10 @@ class AccountingApprovalTest extends TestCase
 
     public function test_invoice_and_payment_approvals_have_no_ledger_effect_until_final_posting(): void
     {
+        $maker=$this->member('finance_officer');$this->asUser($maker);
         $party=DB::table('accounting_parties')->insertGetId(['company_id'=>$this->company,'kind'=>'customer','name'=>'Approval customer','active'=>true,'created_at'=>now(),'updated_at'=>now()]);
         $i=$this->postJson('/accounting/api/invoices',['company_id'=>$this->company,'request_key'=>(string)Str::uuid(),'kind'=>'sale','party_id'=>$party,'control_account_id'=>$this->accounts['01-01-03'],'posting_date'=>now()->toDateString(),'due_date'=>now()->addDays(10)->toDateString(),'tax_percent'=>'0.00','lines'=>[['description'=>'Service','account_id'=>$this->accounts['04-01'],'quantity'=>'1.00','rate'=>'100.00']]])->assertOk()->json('invoice');
-        $this->postJson('/accounting/api/invoices/'.$i['id'].'/post',['company_id'=>$this->company,'version'=>1])->assertUnprocessable();
+        $this->postJson('/accounting/api/invoices/'.$i['id'].'/post',['company_id'=>$this->company,'version'=>1])->assertForbidden();
         $this->postJson('/accounting/api/approvals/submit',['company_id'=>$this->company,'type'=>'invoice','id'=>$i['id'],'version'=>1,'note'=>'Please approve this invoice.'])->assertOk();
         $a=DB::table('accounting_approvals')->where('document_type','invoice')->where('document_id',$i['id'])->first();
         $this->assertSame(0,DB::table('accounting_journals')->where('company_id',$this->company)->where('status','posted')->count());
@@ -164,6 +194,7 @@ class AccountingApprovalTest extends TestCase
         $this->assertSame('posted',DB::table('accounting_invoices')->find($i['id'])->status);
         $payload=['company_id'=>$this->company,'request_key'=>(string)Str::uuid(),'posting_date'=>now()->toDateString(),'bank_account_id'=>$this->accounts['01-01-02'],'reference'=>'Customer transfer','amount'=>'80.00'];
         $url='/accounting/api/invoices/'.$i['id'].'/payments';
+        $this->asUser($maker);
         $this->postJson($url,$payload)->assertOk()->assertJsonPath('invoice.outstanding','100.00')->assertJsonPath('invoice.paid','0.00');
         $this->postJson($url,$payload)->assertOk();
         $this->assertSame(1,DB::table('accounting_payment_requests')->where('company_id',$this->company)->count());
@@ -177,9 +208,10 @@ class AccountingApprovalTest extends TestCase
 
     public function test_pdc_clearance_waits_for_payment_approval_and_updates_register_after_posting(): void
     {
+        $maker=$this->member('finance_officer');$this->asUser($maker);
         $party=DB::table('accounting_parties')->insertGetId(['company_id'=>$this->company,'kind'=>'customer','name'=>'Approval customer','active'=>true,'created_at'=>now(),'updated_at'=>now()]);
         $i=$this->postJson('/accounting/api/invoices',['company_id'=>$this->company,'request_key'=>(string)Str::uuid(),'kind'=>'sale','party_id'=>$party,'control_account_id'=>$this->accounts['01-01-03'],'posting_date'=>now()->toDateString(),'due_date'=>now()->addDays(10)->toDateString(),'tax_percent'=>'0.00','lines'=>[['description'=>'Service','account_id'=>$this->accounts['04-01'],'quantity'=>'1.00','rate'=>'100.00']]])->assertOk()->json('invoice');
-        $this->postJson('/accounting/api/invoices/'.$i['id'].'/post',['company_id'=>$this->company,'version'=>1])->assertUnprocessable();
+        $this->postJson('/accounting/api/invoices/'.$i['id'].'/post',['company_id'=>$this->company,'version'=>1])->assertForbidden();
         $this->postJson('/accounting/api/approvals/submit',['company_id'=>$this->company,'type'=>'invoice','id'=>$i['id'],'version'=>1,'note'=>'Please approve this invoice.'])->assertOk();
         $a=DB::table('accounting_approvals')->where('document_type','invoice')->where('document_id',$i['id'])->first();
         $this->assertSame(0,DB::table('accounting_journals')->where('company_id',$this->company)->where('status','posted')->count());
@@ -394,7 +426,9 @@ class AccountingApprovalTest extends TestCase
         $this->postJson('/accounting/api/approvals/submit',['company_id'=>$this->company,'type'=>'journal','id'=>$j['id'],'version'=>1,'note'=>'Should not start approval for an unticked type.'])->assertUnprocessable();
         $this->assertSame('draft',DB::table('accounting_journals')->find($j['id'])->status);
         $this->postJson('/accounting/api/journals/'.$j['id'].'/post',['company_id'=>$this->company,'version'=>1])->assertOk();
+        $this->asUser($this->member('finance_officer'));
         $receipt=$this->receiptDraft();
+        $this->actingAs(User::factory()->create())->withSession(['judibas_admin'=>true]);
         $this->postJson('/accounting/api/journals/'.$receipt['id'].'/post',['company_id'=>$this->company,'version'=>1])->assertUnprocessable();
         $a=$this->submit($receipt);$this->finish($a);
         $this->assertSame('posted',DB::table('accounting_journals')->find($receipt['id'])->status);
@@ -437,10 +471,11 @@ class AccountingApprovalTest extends TestCase
         $party=DB::table('accounting_parties')->insertGetId(['company_id'=>$this->company,'kind'=>'customer','name'=>'Scope customer','active'=>true,'created_at'=>now(),'updated_at'=>now()]);
         $invoice=$this->postJson('/accounting/api/invoices',['company_id'=>$this->company,'request_key'=>(string)Str::uuid(),'kind'=>'sale','party_id'=>$party,'control_account_id'=>$this->accounts['01-01-03'],'posting_date'=>now()->toDateString(),'due_date'=>now()->toDateString(),'tax_percent'=>'0.00','lines'=>[['description'=>'Scope test service','account_id'=>$this->accounts['04-01'],'quantity'=>'1.00','rate'=>'100.00']]])->assertOk()->json('invoice');
         $this->postJson('/accounting/api/invoices/'.$invoice['id'].'/post',['company_id'=>$this->company,'version'=>1])->assertOk();
+        $this->asUser($this->member('finance_officer'));
         $payment=['company_id'=>$this->company,'request_key'=>(string)Str::uuid(),'posting_date'=>now()->toDateString(),'bank_account_id'=>$this->accounts['01-01-02'],'reference'=>'Scope transfer','amount'=>'60.00'];
         $this->postJson('/accounting/api/invoices/'.$invoice['id'].'/payments',$payment)->assertOk()->assertJsonPath('invoice.paid','0.00');
         $a=DB::table('accounting_approvals')->where('company_id',$this->company)->where('document_type','payment')->first();
-        $this->assertSame('finance_review',$a->stage);$this->scope([])->assertOk();$this->finish($a);
+        $this->assertSame('finance_review',$a->stage);$this->withSession(['judibas_admin'=>true]);$this->scope([])->assertOk();$this->finish($a);
         $this->scope([])->assertOk();
         $this->postJson('/accounting/api/invoices/'.$invoice['id'].'/payments',array_replace($payment,['request_key'=>(string)Str::uuid(),'amount'=>'40.00']))->assertOk()->assertJsonPath('invoice.paid','100.00')->assertJsonPath('invoice.outstanding','0.00');
     }

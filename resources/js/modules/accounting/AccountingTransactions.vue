@@ -26,7 +26,7 @@ const initialDate=(key:string,fallback:string)=>/^\d{4}-\d{2}-\d{2}$/.test(initi
 const loading=ref(false),busy=ref(false),exporting=ref(false),error=ref(''),formError=ref(''),page=ref(1),search=ref(''),status=ref(''),from=ref(initialDate('from',today.slice(0,7)+'-01')),to=ref(initialDate('to',today)),accountId=ref(props.initialAccount||''),result=ref<any>(null),editor=ref<any>(null),dialog=ref(''),reverseDate=ref(today),reason=ref('');
 const cashReviewId=ref<number|null>(null);
 async function reviewSaved(message:string){cashReviewId.value=null;emit('notice',message);await load();}
-const requiresApproval=computed(()=>needsApproval(props.book,editor.value?.kind||'general'));
+const requiresApproval=computed(()=>!editor.value?.approval_exempt&&needsApproval(props.book,editor.value?.kind||'general'));
 const settings=ref<any>({}),savedSignature=ref('');let generation=0;
 function signature(j:any){return JSON.stringify([j.currency,j.exchange_rate,j.posting_date,j.kind,j.reference||'',j.remarks,j.lines.map((l:any)=>[l.account_id,String(l.debit),String(l.credit),l.description||'',l.party_id||null])]);}
 function reviewPosting(){if(!paymentProofReady.value){formError.value='Attach payment proof before posting this voucher.';return;}if(signature(editor.value)!==savedSignature.value){formError.value='Save the draft changes before reviewing posting.';return;}dialog.value='post';}

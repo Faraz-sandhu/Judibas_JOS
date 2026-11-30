@@ -18,10 +18,23 @@ class ApprovalFlow
         $approval=self::approval($company,$type,$id);
         abort_if($approval&&!in_array($approval->stage,['returned','withdrawn']),409,'This document is in approval. Return or withdraw it before changing its accounts or amounts.');
     }
+    // Only the Super Admin's own documents bypass approval; staff vouchers keep their workflow.
+    public static function directPosting(Request $r,int $company,string $type,int $id): bool
+    {
+        if(!PlatformAccess::super($r))return false;
+        $table=match($type){'journal'=>'accounting_journals','invoice'=>'accounting_invoices',default=>null};
+        if(!$table)return false;
+        $row=DB::table($table)->where('company_id',$company)->where('id',$id)->first();
+        if(!$row||$row->created_by!==$r->user()?->id)return false;
+        $approval=self::approval($company,$type,$id);
+        return !$approval||in_array($approval->stage,['returned','withdrawn']);
+    }
+
     public static function requirePosting(Request $r,int $company,string $type,int $id,int $version): void
     {
         if($type==='journal')abort_unless(PlatformAccess::super($r),403,'Only Super Admin can post non-posted vouchers.');
         if($type==='journal'){AdminRecordHistory::assertLive('journal',$company,$id);$journal=DB::table('accounting_journals')->where('company_id',$company)->where('id',$id)->first();abort_unless($journal,404);PaymentProofs::requireCurrent($journal);}
+        if(self::directPosting($r,$company,$type,$id))return;
         $approval=self::approval($company,$type,$id);
         if(!self::enabled($company,$type,$id)&&(!$approval||in_array($approval->stage,['returned','withdrawn'])))return;
         $context=$r->attributes->get('accounting_approval');

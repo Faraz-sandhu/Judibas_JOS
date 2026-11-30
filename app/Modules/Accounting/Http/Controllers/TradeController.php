@@ -250,7 +250,7 @@ class TradeController
             Trade::account($company, $v['bank_account_id'], ['Cash', 'Bank'], ['Asset']);
             Trade::account($company, $i->control_account_id, [$i->kind === 'sale' ? 'Receivable' : 'Payable']);
             Ledger::checkDate(Ledger::book($company),$v['posting_date']);
-            if(\App\Modules\Accounting\Services\ApprovalPolicy::required($company,$i->kind==='sale'?'customer_payment':'supplier_payment')&&!$r->attributes->has('accounting_approval')){ApprovalFlow::queuePayment($r,$company,$id,array_replace($v,$fx,['amount'=>Ledger::money($foreignAmount)]));$queued=true;return;}
+            if((!\App\Services\PlatformAccess::super($r)||$r->attributes->has('pdc_clearance'))&&\App\Modules\Accounting\Services\ApprovalPolicy::required($company,$i->kind==='sale'?'customer_payment':'supplier_payment')&&!$r->attributes->has('accounting_approval')){ApprovalFlow::queuePayment($r,$company,$id,array_replace($v,$fx,['amount'=>Ledger::money($foreignAmount)]));$queued=true;return;}
             $sale = $i->kind === 'sale';
             $number = 'PAY-'.str_pad((string) (DB::table('accounting_payments')->where('company_id', $company)->count() + 1), 7, '0', STR_PAD_LEFT);
             $bankFx=$bank->currency?array_replace($fx,['exchange_rate'=>$sale?$fx['exchange_rate']:number_format($bankAmount/$foreignAmount,6,'.','')]):['currency'=>Ledger::book($company)->currency,'exchange_rate'=>'1.000000'];

@@ -21,7 +21,7 @@ const types=[{kind:'contra',code:'CV',name:'Contra transfer',group:'journals',se
 const visibleTypes=computed(()=>types.filter(t=>can(t.group+'.view'))),createTypes=computed(()=>visibleTypes.value.filter(t=>can(t.group+'.create')));
 const kind=ref(props.defaultKind||''),status=ref(''),search=ref(''),page=ref(1),records=ref<any>(null),editor=ref<any>(null),loading=ref(false),busy=ref(false),error=ref(''),formError=ref(''),saved=ref(''),confirmation=ref(''),reason=ref('');
 const today=new Date().toLocaleDateString('en-CA'),reverseDate=ref(today);let generation=0;
-const requiresApproval=computed(()=>needsApproval(props.book,editor.value?.kind||'cash_payment'));
+const requiresApproval=computed(()=>!editor.value?.approval_exempt&&needsApproval(props.book,editor.value?.kind||'cash_payment'));
 const spec=computed(()=>types.find(t=>t.kind===editor.value?.kind)||types[0]);
 const pending=computed(()=>editor.value?.approval&&!['returned','withdrawn'].includes(editor.value.approval.stage));
 const editable=computed(()=>editor.value?.status==='draft'&&!pending.value&&can(spec.value.group+(editor.value.id?'.update':'.create')));
