@@ -31,6 +31,14 @@ class AccountingChequeOutlookTest extends TestCase
         $this->assertSame(5,$result['alerts'][0]['id']);
     }
 
+    public function test_pending_pdc_amounts_are_assigned_only_to_the_matching_bank_account(): void
+    {
+        $make=fn($bank,$direction,$status,$amount)=>['status'=>$status,'direction'=>$direction,'amount_minor'=>$amount,'record'=>['bank_account_id'=>$bank,'cheque_date'=>'2026-12-10']];
+        $result=ChequeOutlook::build([1=>$make(10,'issued','pending',50000),2=>$make(10,'received','deposited',20000),3=>$make(20,'issued','clearing',30000),4=>$make(10,'received','cleared',90000),5=>$make(20,'issued','bounced',70000)],'2026-12-01');
+        $this->assertSame(['issued'=>'500.00','received'=>'200.00'],$result['accounts']->{10});
+        $this->assertSame(['issued'=>'300.00','received'=>'0.00'],$result['accounts']->{20});
+    }
+
     public function test_priority_list_is_bounded_but_counts_cover_every_cheque(): void
     {
         $rows=[];

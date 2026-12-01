@@ -14,11 +14,16 @@ class ChequeOutlook
         $soon = $start->addDays(7)->toDateString();
         $alerts = [];
         $schedule = [];
+        $accounts = [];
         foreach ($snapshot as $id => $cheque) {
             $record = $cheque['record'] ?? [];
             $date = $record['cheque_date'] ?? null;
             $status = $cheque['status'];
             $outstanding = in_array($status, ['pending', 'deposited', 'clearing'], true);
+            if($outstanding && !empty($record['bank_account_id'])) {
+                $bank=(int)$record['bank_account_id'];$side=$cheque['direction']==='received'?'received':'issued';
+                $accounts[$bank][$side]=($accounts[$bank][$side]??0)+(int)$cheque['amount_minor'];
+            }
             if (!$date || (!$outstanding && $status !== 'bounced')) continue;
             $category = $status === 'bounced' ? 'bounced' : ($date < $asOf ? 'overdue' : ($date === $asOf ? 'today' : ($date <= $soon ? 'upcoming' : null)));
             if ($category) $alerts[] = ['id' => $id, 'category' => $category, 'date' => $date, 'number' => $record['cheque_number'] ?? (string)$id, 'direction' => $cheque['direction'], 'amount' => Ledger::money((int)$cheque['amount_minor']), 'status' => $status];
@@ -37,6 +42,7 @@ class ChequeOutlook
             $date = $start->addDays($day)->toDateString();
             $days[] = ['date' => $date, 'inflow' => Ledger::money($schedule[$date]['inflow_minor'] ?? 0), 'outflow' => Ledger::money($schedule[$date]['outflow_minor'] ?? 0)];
         }
-        return ['as_of' => $asOf, 'to' => $end, 'alert_counts' => $counts, 'alert_total' => count($alerts), 'alerts' => array_slice($alerts, 0, 12), 'days' => $days];
+        $bankAmounts=[];foreach($accounts as $id=>$amounts)$bankAmounts[$id]=['issued'=>Ledger::money($amounts['issued']??0),'received'=>Ledger::money($amounts['received']??0)];
+        return ['accounts'=>(object)$bankAmounts,'as_of' => $asOf, 'to' => $end, 'alert_counts' => $counts, 'alert_total' => count($alerts), 'alerts' => array_slice($alerts, 0, 12), 'days' => $days];
     }
 }
