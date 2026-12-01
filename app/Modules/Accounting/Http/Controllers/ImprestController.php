@@ -101,7 +101,7 @@ class ImprestController
 
     private function draft(Request $r, string $type)
     {
-        $v = $r->validate(['company_id' => 'required|integer', 'fund_id' => 'required|integer', 'account_id' => 'required|integer', 'amount' => 'required', 'posting_date' => 'required|date_format:Y-m-d', 'request_key' => 'required|uuid', 'person' => 'required|string|max:150', 'remarks' => 'nullable|string|max:2000']);
+        $v = $r->validate(['company_id' => 'required|integer', 'fund_id' => 'required|integer', 'account_id' => 'required|integer', 'amount' => 'required', 'posting_date' => 'required|date_format:Y-m-d', 'payment_method' => 'nullable|in:cash,cash_deposit,bank_transfer,bank_deposit,cheque,non_cash', 'request_key' => 'required|uuid', 'person' => 'required|string|max:150', 'remarks' => 'nullable|string|max:2000']);
         $company = (int) $v['company_id'];
         Access::company($r, $company, $type === 'funding' ? 'imprest.manage' : 'imprest.create');
 
@@ -130,7 +130,7 @@ class ImprestController
             if ($old) {
                 $m = ImprestFunds::movement($old->id);
                 $saved = DB::table('accounting_journal_lines')->where('journal_id', $old->id)->orderBy('position')->get();
-                abort_unless($m && $m->fund_id === $fund->id && $m->type === $type && ! $m->void && $old->posting_date === $v['posting_date'] && $old->voucher_person === $person && $old->remarks === trim($v['remarks'] ?? '') && $saved->count() === 2 && $saved[0]->account_id === $debit && $saved[1]->account_id === $credit && (int) $saved[0]->debit_minor === $amount, 409, 'This request key was already used for another voucher.');
+                abort_unless($m && $m->fund_id === $fund->id && $m->type === $type && ! $m->void && ($old->payment_method ?? null) === ($v['payment_method'] ?? null) && $old->posting_date === $v['posting_date'] && $old->voucher_person === $person && $old->remarks === trim($v['remarks'] ?? '') && $saved->count() === 2 && $saved[0]->account_id === $debit && $saved[1]->account_id === $credit && (int) $saved[0]->debit_minor === $amount, 409, 'This request key was already used for another voucher.');
 
                 return ['message' => 'Saved voucher returned.', 'journal' => Ledger::document($company, $old->id)];
             }
@@ -143,7 +143,7 @@ class ImprestController
                 $pending = (int) DB::table('accounting_imprest_movements as m')->join('accounting_journals as j', 'j.id', '=', 'm.journal_id')->join('accounting_journal_lines as l', 'l.journal_id', '=', 'j.id')->where('m.type', 'funding')->where('m.void', false)->where('j.status', 'draft')->where('l.account_id', $account->id)->sum('l.credit_minor');
                 abort_if($amount > $balance - $pending, 422, 'Company source funds are insufficient after pending imprest advances.');
             }
-            $id = DB::table('accounting_journals')->insertGetId(['company_id' => $company, 'request_key' => $v['request_key'], 'number' => \App\Modules\Accounting\Services\VoucherNumber::next($company,$type==='funding'?'IAV':'PCV'), 'posting_date' => $v['posting_date'], 'currency' => $book->currency, 'exchange_rate' => '1.000000', 'kind' => $type === 'funding' ? 'general' : 'cash_payment', 'voucher_person' => $person, 'remarks' => trim($v['remarks'] ?? ''), 'prepared_by' => $r->user()?->id, 'created_by' => $r->user()?->id, 'created_at' => now(), 'updated_at' => now()]);
+            $id = DB::table('accounting_journals')->insertGetId(['payment_method' => $v['payment_method'] ?? null, 'company_id' => $company, 'request_key' => $v['request_key'], 'number' => \App\Modules\Accounting\Services\VoucherNumber::next($company,$type==='funding'?'IAV':'PCV'), 'posting_date' => $v['posting_date'], 'currency' => $book->currency, 'exchange_rate' => '1.000000', 'kind' => $type === 'funding' ? 'general' : 'cash_payment', 'voucher_person' => $person, 'remarks' => trim($v['remarks'] ?? ''), 'prepared_by' => $r->user()?->id, 'created_by' => $r->user()?->id, 'created_at' => now(), 'updated_at' => now()]);
             DB::table('accounting_journal_lines')->insert(array_map(fn ($l) => $l + ['journal_id' => $id], $lines));
             DB::table('accounting_imprest_movements')->insert(['fund_id' => $fund->id, 'journal_id' => $id, 'type' => $type, 'created_at' => now(), 'updated_at' => now()]);
             Access::audit($r, $company, $type === 'funding' ? 'Imprest advance drafted' : 'Petty cash expense drafted', 'Journal #'.$id, ['fund_id' => $fund->id, 'officer_id' => $fund->user_id]);

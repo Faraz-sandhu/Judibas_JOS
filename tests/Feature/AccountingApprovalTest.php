@@ -83,7 +83,7 @@ class AccountingApprovalTest extends TestCase
         $j=$this->draft();
         DB::table('accounting_journals')->where('id',$j['id'])->update(['kind'=>'cash_receipt','voucher_person'=>'Receipt test']);
         $url='/accounting/api/journals/'.$j['id'].'/post';$payload=['company_id'=>$this->company,'version'=>$j['version']];
-        $this->json('POST',$url,$payload)->assertStatus(422)->assertJsonFragment(['message'=>'Attach a payment proof for the current saved voucher before forwarding or posting. JV, opening, Income and Expense voucher types are exempt.']);
+        $this->json('POST',$url,$payload)->assertStatus(422)->assertJsonFragment(['message'=>'Attach a payment proof for the current saved voucher before forwarding or posting. Opening, Income and Expense voucher types are exempt.']);
         $this->postJson($url,$payload)->assertOk();
         $this->assertDatabaseHas('accounting_journals',['id'=>$j['id'],'status'=>'posted']);
     }

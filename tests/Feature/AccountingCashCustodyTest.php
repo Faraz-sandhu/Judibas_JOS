@@ -33,7 +33,7 @@ class AccountingCashCustodyTest extends TestCase
         $this->postJson('/accounting/api/cash-custody/custodians', ['company_id' => $this->company, 'user_id' => $this->ahmed->id, 'parent_id' => $this->accounts['01-01'], 'name' => 'Cash held by Ahmed'])->assertOk();
         $this->custodian = DB::table('accounting_cash_custodians')->where('company_id', $this->company)->first();
         $j = $this->journal('general', $this->accounts['01-01-01'], $this->accounts['03-01'], '50000.00');
-        $this->postJournal($j)->assertOk();
+        $this->proof($j); $this->postJournal($j)->assertOk();
     }
     private function member(string $name): User
     {
@@ -97,7 +97,7 @@ class AccountingCashCustodyTest extends TestCase
     {
         $j = $this->postJson('/accounting/api/cash-custody', $this->body())->assertOk()->json('journal'); $this->receive($j)->assertOk(); $this->proof($j);
         $this->postJson('/accounting/api/journals', $j)->assertUnprocessable();
-        $spend = $this->journal('general', $this->accounts['01-01-02'], $this->accounts['01-01-01'], '100.00'); $this->postJournal($spend)->assertOk();
+        $spend = $this->journal('general', $this->accounts['01-01-02'], $this->accounts['01-01-01'], '100.00'); $this->proof($spend); $this->postJournal($spend)->assertOk();
         $this->postJournal($j)->assertUnprocessable();
         $this->assertSame(0, CashCustody::balance($this->custodian->account_id));
     }

@@ -202,6 +202,7 @@ class AccountingTradeTest extends TestCase
         $c=DB::table('accounting_cheques')->where('invoice_id',$invoice['id'])->first();
         $this->postJson('/accounting/api/cheques/'.$c->id.'/actions',['company_id'=>$this->company,'version'=>1,'action'=>'clear','date'=>$day(6),'note'=>'Historical bank clearance'])->assertOk();
         $get=fn($from,$to,$extra=[])=>$this->getJson('/accounting/api/cheques?'.http_build_query(array_merge(['company_id'=>$this->company,'from'=>$from,'to'=>$to],$extra)));
+        $this->getJson('/accounting/api/cheques?'.http_build_query(['company_id'=>$this->company,'from'=>now()->startOfMonth()->toDateString(),'to'=>now()->toDateString(),'overview'=>1]))->assertOk()->assertJsonCount(30,'outlook.days')->assertJsonPath('outlook.as_of',now()->toDateString());
         $get($day(8),$day(7),['direction'=>'received','status'=>'outstanding'])->assertOk()->assertJsonPath('summary.received.count',1)->assertJsonPath('summary.cleared.count',0)->assertJsonPath('rows.total',1)->assertJsonPath('rows.data.0.status','pending')->assertJsonPath('historical',true);
         $get($day(6),$day(5),['status'=>'cleared'])->assertOk()->assertJsonPath('summary.received.count',0)->assertJsonPath('summary.cleared.count',1)->assertJsonPath('rows.total',1)->assertJsonPath('rows.data.0.status','cleared');
         $get($day(4),$day(3),['status'=>'cleared'])->assertOk()->assertJsonPath('summary.cleared.count',0)->assertJsonPath('rows.total',0);
@@ -209,6 +210,8 @@ class AccountingTradeTest extends TestCase
         $this->postJson('/accounting/api/cheques/'.$c->id.'/actions',['company_id'=>$this->company,'version'=>$c->version,'action'=>'bounce','date'=>$day(2),'note'=>'Historical bank return'])->assertOk();
         $get($day(6),$day(5))->assertOk()->assertJsonPath('summary.cleared.count',1)->assertJsonPath('summary.bounced.count',0);
         $get($day(2),$day(0),['status'=>'bounced'])->assertOk()->assertJsonPath('summary.bounced.count',1)->assertJsonPath('rows.total',1);
+        $get($day(2),$day(0),['alert'=>'bounced'])->assertOk()->assertJsonPath('rows.total',1);
+        $get($day(2),$day(0),['alert'=>'upcoming'])->assertOk()->assertJsonPath('rows.total',0);
     }
 
     public function test_invoice_percentage_and_fixed_discounts_reduce_tax_and_posted_accounts():void

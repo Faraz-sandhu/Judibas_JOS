@@ -24,7 +24,7 @@ class PaymentProofController {
  public function index(Request $r,int $id){
   $company=(int)$r->validate(['company_id'=>'required|integer'])['company_id'];$j=$this->journal($r,$company,$id);$current=PaymentProofs::current($j);
   $proofs=DB::table('accounting_payment_proofs')->where('company_id',$company)->where('journal_id',$id)->whereNull('removed_at')->orderByDesc('id')->get(['id','original_name','mime','size','uploaded_name','created_at','document_version'])->map(fn($p)=>(array)$p+['current'=>$current&&$p->id===$current->id,'url'=>'/accounting/api/payment-proofs/'.$p->id.'?company_id='.$company]);
-  return ['show_on_voucher'=>!(in_array($j->kind,['general','opening'],true)&&!ImprestFunds::movement($j->id)),'required'=>PaymentProofs::required($j),'has_current'=>(bool)$current,'can_upload'=>$this->canUpload($r,$j),'is_super_admin'=>PlatformAccess::super($r),'proofs'=>$proofs];
+  return ['show_on_voucher'=>!(in_array($j->kind,['opening'],true)&&!ImprestFunds::movement($j->id)),'required'=>PaymentProofs::required($j),'has_current'=>(bool)$current,'can_upload'=>$this->canUpload($r,$j),'is_super_admin'=>PlatformAccess::super($r),'proofs'=>$proofs];
  }
  public function store(Request $r,int $id){
   $v=$r->validate(['company_id'=>'required|integer','version'=>'required|integer|min:1','payment_proof'=>'required|file|max:10240|mimes:jpg,jpeg,png,webp,pdf']);$company=(int)$v['company_id'];$path=null;

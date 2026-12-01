@@ -1,0 +1,15 @@
+<script setup lang="ts">
+import {ref,watch,useAttrs} from 'vue';
+defineOptions({inheritAttrs:false});
+const props=defineProps<{modelValue?:string|null;min?:string;max?:string;disabled?:boolean;readonly?:boolean;required?:boolean}>(),emit=defineEmits(['update:modelValue']);
+const attrs=useAttrs(),text=ref(''),field=ref<HTMLInputElement|null>(null);
+function display(value?:string|null){return /^\d{4}-\d{2}-\d{2}$/.test(value||'')?value!.split('-').reverse().join('/'):'';}
+function parse(value:string){const m=value.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);if(!m)return null;const iso=m[3]+'-'+m[2]+'-'+m[1],date=new Date(iso+'T12:00:00Z');return Number.isFinite(date.getTime())&&date.toISOString().slice(0,10)===iso?iso:null;}
+function validate(value:string){if(!value)return props.required?'Enter a date in DD/MM/YYYY format.':'';const iso=parse(value);return !iso?'Enter a valid date in DD/MM/YYYY format.':props.min&&iso<props.min?'Date must be on or after '+display(props.min)+'.':props.max&&iso>props.max?'Date must be on or before '+display(props.max)+'.':'';}
+function input(e:Event){text.value=(e.target as HTMLInputElement).value;field.value?.setCustomValidity(validate(text.value));const iso=parse(text.value);if(iso||text.value==='')emit('update:modelValue',iso||'');}
+function pick(e:Event){const iso=(e.target as HTMLInputElement).value;text.value=display(iso);field.value?.setCustomValidity(validate(text.value));emit('update:modelValue',iso);}
+watch(()=>props.modelValue,value=>{text.value=display(value);field.value?.setCustomValidity(validate(text.value));},{immediate:true});
+watch(()=>[props.min,props.max,props.required],()=>field.value?.setCustomValidity(validate(text.value)));
+</script>
+<template><span class="ac-date-control"><input ref="field" v-bind="attrs" type="text" :value="text" placeholder="DD/MM/YYYY" inputmode="numeric" maxlength="10" :required="required" :disabled="disabled" :readonly="readonly" @input="input" @blur="field?.setCustomValidity(validate(text))"><span class="ac-date-calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M7 3v4m10-4v4M3 10h18M4 5h16v16H4z M7 14h3m4 0h3m-10 4h3"/></svg><input type="date" aria-label="Choose date" tabindex="-1" :value="modelValue||''" :min="min" :max="max" :disabled="disabled||readonly" @change="pick" @click.stop="($event.target as HTMLInputElement).showPicker?.()"></span></span></template>
+<style scoped>.ac-date-control{position:relative;display:block;min-width:0;width:100%}.ac-date-control>input{width:100%;padding-right:40px!important;box-sizing:border-box;min-width:0}.ac-date-calendar{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:25px;height:25px;display:grid;place-items:center;color:var(--muted)}.ac-date-calendar svg{width:17px;height:17px;pointer-events:none}.ac-date-calendar input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;margin:0!important;padding:0!important}.ac-date-calendar input:disabled{cursor:not-allowed}</style>

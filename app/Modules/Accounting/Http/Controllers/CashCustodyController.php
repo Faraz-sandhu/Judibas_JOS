@@ -69,7 +69,7 @@ class CashCustodyController
 
     public function save(Request $r)
     {
-        $v = $r->validate(['company_id' => 'required|integer', 'custodian_id' => 'required|integer', 'direction' => 'required|in:issue,return', 'head_account_id' => 'required|integer', 'receiver_id' => 'required|integer', 'amount' => 'required', 'posting_date' => 'required|date_format:Y-m-d', 'request_key' => 'required|uuid', 'remarks' => 'nullable|string|max:2000']);
+        $v = $r->validate(['company_id' => 'required|integer', 'custodian_id' => 'required|integer', 'direction' => 'required|in:issue,return', 'head_account_id' => 'required|integer', 'receiver_id' => 'required|integer', 'amount' => 'required', 'posting_date' => 'required|date_format:Y-m-d', 'payment_method' => 'nullable|in:cash,cash_deposit,bank_transfer,bank_deposit,cheque,non_cash', 'request_key' => 'required|uuid', 'remarks' => 'nullable|string|max:2000']);
         $company = (int) $v['company_id']; Access::company($r, $company, 'journals.create');
         return DB::transaction(function () use ($r, $v, $company) {
             Ledger::lock($company); $book = Ledger::book($company);
@@ -91,7 +91,7 @@ class CashCustodyController
             $old = DB::table('accounting_journals')->where('company_id', $company)->where('request_key', $v['request_key'])->first();
             if ($old) {
                 $t = CashCustody::transfer($old->id);
-                abort_unless($t && (int) $t->custodian_id === (int) $c->id && $t->direction === $v['direction'] && (int) $t->source_account_id === (int) $source && (int) $t->destination_account_id === (int) $destination && (int) $t->receiver_id === (int) $v['receiver_id'] && (int) $t->amount_minor === $amount && $old->posting_date === $v['posting_date'] && $old->remarks === trim($v['remarks'] ?? ''), 409, 'This request key belongs to a different voucher.');
+                abort_unless($t && (int) $t->custodian_id === (int) $c->id && $t->direction === $v['direction'] && (int) $t->source_account_id === (int) $source && (int) $t->destination_account_id === (int) $destination && (int) $t->receiver_id === (int) $v['receiver_id'] && (int) $t->amount_minor === $amount && ($old->payment_method ?? null) === ($v['payment_method'] ?? null) && $old->posting_date === $v['posting_date'] && $old->remarks === trim($v['remarks'] ?? ''), 409, 'This request key belongs to a different voucher.');
                 AdminRecordHistory::assertLive('journal', $company, $old->id);
                 return ['message' => 'Existing custody voucher returned.', 'journal' => Ledger::document($company, $old->id)];
             }
@@ -99,7 +99,7 @@ class CashCustodyController
             Ledger::validateCashVoucher($company, 'contra', $lines, 'Cash custody transfer');
             Ledger::requireCashFunds($company, 'contra', $v['posting_date'], $lines);
             foreach ([$head, $cash] as $a) Currency::account($a, $book->currency, $company);
-            $id = DB::table('accounting_journals')->insertGetId(['company_id' => $company, 'request_key' => $v['request_key'], 'number' => VoucherNumber::next($company, 'CCV'), 'kind' => 'contra', 'posting_date' => $v['posting_date'], 'currency' => $book->currency, 'exchange_rate' => '1.000000', 'voucher_person' => 'Cash custody '.($v['direction'] === 'issue' ? 'issue' : 'handover'), 'remarks' => trim($v['remarks'] ?? ''), 'prepared_by' => $r->user()?->id, 'created_by' => $r->user()?->id, 'created_at' => now(), 'updated_at' => now()]);
+            $id = DB::table('accounting_journals')->insertGetId(['payment_method' => $v['payment_method'] ?? null, 'company_id' => $company, 'request_key' => $v['request_key'], 'number' => VoucherNumber::next($company, 'CCV'), 'kind' => 'contra', 'posting_date' => $v['posting_date'], 'currency' => $book->currency, 'exchange_rate' => '1.000000', 'voucher_person' => 'Cash custody '.($v['direction'] === 'issue' ? 'issue' : 'handover'), 'remarks' => trim($v['remarks'] ?? ''), 'prepared_by' => $r->user()?->id, 'created_by' => $r->user()?->id, 'created_at' => now(), 'updated_at' => now()]);
             DB::table('accounting_journal_lines')->insert(array_map(fn ($l) => $l + ['journal_id' => $id], $lines));
             DB::table('accounting_cash_custody_transfers')->insert(['company_id' => $company, 'journal_id' => $id, 'custodian_id' => $c->id, 'direction' => $v['direction'], 'source_account_id' => $source, 'destination_account_id' => $destination, 'receiver_id' => $v['receiver_id'], 'amount_minor' => $amount, 'created_at' => now(), 'updated_at' => now()]);
             Access::audit($r, $company, 'Cash custody voucher created', 'Journal #'.$id, ['amount' => Ledger::money($amount), 'direction' => $v['direction']]);

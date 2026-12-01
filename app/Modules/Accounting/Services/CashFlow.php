@@ -21,6 +21,18 @@ class CashFlow
         return 'review';
     }
 
+    public static function movementDetails(int $company,string $from,string $to,string $type,string $direction): array
+    {
+        $column=$direction==='inflow'?'l.debit_minor':'l.credit_minor';
+        $q=DB::table('accounting_journal_lines as l')->join('accounting_journals as j','j.id','=','l.journal_id')->join('accounting_accounts as a','a.id','=','l.account_id')
+            ->where('l.company_id',$company)->where('j.company_id',$company)->where('a.company_id',$company)->whereIn('j.status',['posted','reversed'])->where('j.kind','<>','opening')
+            ->whereBetween('j.posting_date',[$from,$to])->where('a.root_type','Asset')->whereIn('a.account_type',$type==='all'?['Cash','Bank']:[$type==='cash'?'Cash':'Bank'])->where($column,'>',0);
+        $total=(int)(clone $q)->sum($column);
+        $entries=$q->select(['l.id','j.id as journal_id','j.number','j.posting_date','j.remarks','a.code','a.name','a.account_type','l.description'])->selectRaw($column.' as amount_minor')->orderByDesc('j.posting_date')->orderByDesc('j.id')->orderBy('l.id')->paginate(25);
+        $entries->getCollection()->transform(fn($row)=>(array)$row+['amount'=>Ledger::money((int)$row->amount_minor)]);
+        return ['entries'=>$entries,'total'=>Ledger::money($total),'from'=>$from,'to'=>$to,'type'=>$type,'direction'=>$direction];
+    }
+
     public static function report(int $company, string $from, string $to, string $currency): array
     {
         $q = DB::table('accounting_journal_lines as l')->join('accounting_journals as j', 'j.id', '=', 'l.journal_id')->join('accounting_accounts as a', 'a.id', '=', 'l.account_id')->where('l.company_id', $company)->where('j.company_id', $company)->where('a.company_id', $company)->whereIn('j.status', ['posted', 'reversed'])->where('a.root_type', 'Asset')->whereIn('a.account_type', ['Cash', 'Bank']);

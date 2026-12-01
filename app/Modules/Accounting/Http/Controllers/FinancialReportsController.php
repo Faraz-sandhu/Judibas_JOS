@@ -30,27 +30,29 @@ class FinancialReportsController
 
     private function buildReport(Request $r)
     {
-        $v = $r->validate(['company_id' => 'required|integer', 'report' => 'required|in:trial,ledger,profit,balance,receivables,payables,cashflow,customer-ledger,supplier-ledger,expense-report,income-report,sales-report,cash-book,bank-book,aged-receivables,aged-payables', 'from' => 'required|date_format:Y-m-d', 'to' => 'required|date_format:Y-m-d|after_or_equal:from', 'account_id' => 'nullable|integer', 'party_id' => 'nullable|integer', 'page' => 'nullable|integer|min:1', 'export' => 'nullable|in:csv', 'trial_columns' => 'nullable|in:2,6', 'basis' => 'nullable|in:accrual,cash']);
+        $v = $r->validate(['company_id' => 'required|integer', 'report' => 'required|in:trial,ledger,profit,balance,receivables,payables,cashflow,customer-ledger,supplier-ledger,expense-report,income-report,sales-report,cash-book,bank-book,aged-receivables,aged-payables', 'from' => 'required|date_format:Y-m-d', 'to' => 'required|date_format:Y-m-d|after_or_equal:from', 'account_id' => 'nullable|integer', 'party_id' => 'nullable|integer', 'page' => 'nullable|integer|min:1', 'export' => 'nullable|in:csv,pdf', 'trial_columns' => 'nullable|in:2,6', 'basis' => 'nullable|in:accrual,cash', 'movement_type'=>'nullable|required_with:movement_direction|in:all,cash,bank', 'movement_direction'=>'nullable|required_with:movement_type|in:inflow,outflow']);
         $company = (int) $v['company_id'];
         $requested=$v['report'];
         if(in_array($requested,['cash-book','bank-book'],true))abort_unless(\App\Services\PlatformAccess::super($r),403,'Cash Book and Bank Book are available only to Super Admin.');
         $aliases=['customer-ledger'=>'ledger','supplier-ledger'=>'ledger','expense-report'=>'ledger','income-report'=>'ledger','cash-book'=>'ledger','bank-book'=>'ledger','aged-receivables'=>'receivables','aged-payables'=>'payables'];
         $v['report']=$aliases[$requested]??$requested;
         Access::company($r, $company, $requested==='sales-report'?'sales.view':'reports.'.$v['report']);
-        if ($r->input('export') === 'csv') \App\Modules\Accounting\Services\Permissions::require($r, 'reports.export');
+        if (in_array($r->input('export'),['csv','pdf'],true)) \App\Modules\Accounting\Services\Permissions::require($r, 'reports.export');
         $book = Ledger::book($company);
         if ($requested==='sales-report') {
             $query=DB::table('accounting_invoices as i')->join('accounting_journals as j','j.id','=','i.journal_id')->leftJoin('accounting_journals as r','r.reversal_of','=','j.id')->where('i.company_id',$company)->where('i.kind','sale')->whereIn('j.status',['posted','reversed'])->whereBetween('i.posting_date',[$v['from'],$v['to']])->where(fn($q)=>$q->whereNull('r.id')->orWhere('r.posting_date','>',$v['to']));
             if(!empty($v['party_id'])) $query->where('i.party_id',$v['party_id']);
             $total=(int)(clone $query)->sum('i.total_minor');
             $query->select(['i.id','i.number','i.party_name','i.posting_date','i.due_date','i.total_minor'])->orderBy('i.posting_date')->orderBy('i.id');
-            if($r->input('export')==='csv')return $this->csv($r,$company,$requested,['Invoice','Customer','Date','Due date','Total ('.$book->currency.')'],$query->get()->map(fn($i)=>[$i->number,$i->party_name,$i->posting_date,$i->due_date,Ledger::money($i->total_minor)]));
+            if(in_array($r->input('export'),['csv','pdf'],true))return $this->csv($r,$company,$requested,['Invoice','Customer','Date','Due date','Total ('.$book->currency.')'],$query->get()->map(fn($i)=>[$i->number,$i->party_name,$i->posting_date,$i->due_date,Ledger::money($i->total_minor)]));
             $entries=$query->paginate(30);$entries->getCollection()->transform(fn($i)=>(array)$i+['total'=>Ledger::money($i->total_minor)]);
             return ['currency'=>$book->currency,'entries'=>$entries,'total'=>Ledger::money($total)];
         }
         if($v['report']==='cashflow'){
+            if(!empty($v['movement_type'])&&!empty($v['movement_direction']))return \App\Modules\Accounting\Services\CashFlow::movementDetails($company,$v['from'],$v['to'],$v['movement_type'],$v['movement_direction']);
             $result=\App\Modules\Accounting\Services\CashFlow::report($company,$v['from'],$v['to'],$book->currency);
-            if($r->input('export')==='csv')return $this->csv($r,$company,'cashflow',['Date','Journal','Description','Activity','Cash in','Cash out','Net'],collect($result['rows'])->map(fn($row)=>[$row['date'],$row['number'],$row['description'],$row['category'],$row['inflow'],$row['outflow'],$row['net']]));
+            $r->attributes->set('accounting_report_summary',$result['summary']);
+            if(in_array($r->input('export'),['csv','pdf'],true))return $this->csv($r,$company,'cashflow',['Date','Journal','Description','Activity','Cash in','Cash out','Net'],collect($result['rows'])->map(fn($row)=>[$row['date'],$row['number'],$row['description'],$row['category'],$row['inflow'],$row['outflow'],$row['net']]));
             return $result;
         }
         if (in_array($v['report'], ['receivables', 'payables'])) {
@@ -58,7 +60,7 @@ class FinancialReportsController
         }
         if ($v['report'] === 'profit' && ($v['basis'] ?? 'accrual') === 'cash') {
             $result = CashBasisProfit::report($company, $v['from'], $v['to'], $book->currency);
-            if ($r->input('export') === 'csv') {
+            if (in_array($r->input('export'),['csv','pdf'],true)) {
                 $rows = collect($result['rows'])->map(fn ($row) => [$row['code'], $row['name'], $row['root_type'], $row['amount'], 'Cash basis']);
                 $rows->push(['', 'Total income', 'Summary', $result['summary']['income'], 'Cash basis']);
                 $rows->push(['', 'Total expenses', 'Summary', $result['summary']['expense'], 'Cash basis']);
@@ -95,7 +97,8 @@ class FinancialReportsController
             $total = (clone $period)->selectRaw('COALESCE(SUM(l.debit_minor),0) as debit, COALESCE(SUM(l.credit_minor),0) as credit')->first();
             $query = $period->select(['l.id', 'l.party_id', 'j.posting_date', 'j.number', 'j.status', 'j.remarks', 'a.code', 'a.name', 'l.debit_minor', 'l.credit_minor','l.currency','l.exchange_rate','l.foreign_debit_minor','l.foreign_credit_minor'])->selectRaw('? + SUM(l.debit_minor-l.credit_minor) OVER (ORDER BY j.posting_date,j.id,l.position ROWS UNBOUNDED PRECEDING) as balance_minor', [$opening])->orderBy('j.posting_date')->orderBy('j.id')->orderBy('l.position');
             $result += ['opening' => Ledger::money($opening), 'opening_debit' => Ledger::money(max(0, $opening)), 'opening_credit' => Ledger::money(max(0, -$opening)), 'debit' => Ledger::money((int) $total->debit), 'credit' => Ledger::money((int) $total->credit), 'closing' => Ledger::money($opening + (int) $total->debit - (int) $total->credit)];
-            if ($r->input('export') === 'csv') {
+            $r->attributes->set('accounting_report_summary',array_intersect_key($result,array_flip(['opening','debit','credit','closing'])));
+            if (in_array($r->input('export'),['csv','pdf'],true)) {
                 return $this->csv($r, $company, $v['report'], ['Date', 'Journal', 'Account code', 'Account', 'Description', 'Debit', 'Credit', 'Running debit balance','Original currency','Original debit','Original credit','Exchange rate'], $query->get()->map(fn ($l) => [$l->posting_date, $l->number, $l->code, $l->name, $l->remarks, Ledger::money($l->debit_minor), Ledger::money($l->credit_minor), Ledger::money($l->balance_minor),$l->currency,isset($l->foreign_debit_minor)?Ledger::money($l->foreign_debit_minor):'',isset($l->foreign_credit_minor)?Ledger::money($l->foreign_credit_minor):'',$l->exchange_rate]));
             }
             if(in_array($requested,['customer-ledger','supplier-ledger']))$query->addSelect('p.name as party_name');
@@ -141,15 +144,17 @@ class FinancialReportsController
             $rows[] = ['account_id' => $a->id, 'code' => $a->code, 'name' => $a->name, 'root_type' => $a->root_type, 'opening' => Ledger::money($opening), 'opening_debit' => Ledger::money(max(0, $opening)), 'opening_credit' => Ledger::money(max(0, -$opening)), 'debit' => Ledger::money($debit), 'credit' => Ledger::money($credit), 'closing_debit' => Ledger::money(max(0, $balance)), 'closing_credit' => Ledger::money(max(0, -$balance)), 'amount' => Ledger::money($amount)];
         }
         $result += ['rows' => $rows, 'summary' => ['opening_difference' => Ledger::money($sumOpening), 'debit' => Ledger::money($sumDebit), 'credit' => Ledger::money($sumCredit), 'closing_difference' => Ledger::money($sumClosing), 'income' => Ledger::money($income), 'expense' => Ledger::money($expense), 'profit' => Ledger::money($income - $expense), 'assets' => Ledger::money($assets), 'liabilities' => Ledger::money($liabilities), 'equity' => Ledger::money($equity), 'accumulated_earnings' => Ledger::money($earnings), 'balance_difference' => Ledger::money($assets - $liabilities - $equity - $earnings)]];
-        if ($r->input('export') === 'csv' && $v['report'] === 'profit') {
+        $summaryKeys=match($v['report']){'profit'=>['income','expense','profit'],'balance'=>['assets','liabilities','equity','accumulated_earnings','balance_difference'],default=>['debit','credit','closing_difference']};
+        $r->attributes->set('accounting_report_summary',array_intersect_key($result['summary'],array_flip($summaryKeys)));
+        if (in_array($r->input('export'),['csv','pdf'],true) && $v['report'] === 'profit') {
             return $this->csv($r, $company, 'profit-accrual', ['Account code', 'Account', 'Type', 'Amount', 'Accounting basis'], collect($rows)->map(fn ($row) => [$row['code'], $row['name'], $row['root_type'], $row['amount'], 'Accrual basis']));
         }
-        if ($r->input('export') === 'csv' && $v['report'] === 'trial') {
+        if (in_array($r->input('export'),['csv','pdf'],true) && $v['report'] === 'trial') {
             $keys = ($v['trial_columns'] ?? '6') === '2' ? ['closing_debit', 'closing_credit'] : ['opening_debit', 'opening_credit', 'debit', 'credit', 'closing_debit', 'closing_credit'];
             $labels = ($v['trial_columns'] ?? '6') === '2' ? ['Closing debit', 'Closing credit'] : ['Opening debit', 'Opening credit', 'Period debit', 'Period credit', 'Closing debit', 'Closing credit'];
             return $this->csv($r, $company, 'trial', array_merge(['Account code', 'Account', 'Type'], $labels), collect($rows)->map(fn ($row) => array_merge([$row['code'], $row['name'], $row['root_type']], array_map(fn ($key) => $row[$key], $keys))));
         }
-        if ($r->input('export') === 'csv') {
+        if (in_array($r->input('export'),['csv','pdf'],true)) {
             return $this->csv($r, $company, $v['report'], $v['report'] === 'trial' ? ['Account code', 'Account', 'Type', 'Opening (debit positive)', 'Period debit', 'Period credit', 'Closing debit', 'Closing credit'] : ['Account code', 'Account', 'Type', 'Amount'], collect($rows)->map(fn ($l) => $v['report'] === 'trial' ? [$l['code'], $l['name'], $l['root_type'], $l['opening'], $l['debit'], $l['credit'], $l['closing_debit'], $l['closing_credit']] : [$l['code'], $l['name'], $l['root_type'], $l['amount']])->when($v['report'] === 'balance', fn ($rows) => $rows->push(['', 'Accumulated earnings', 'Equity', Ledger::money($earnings)])));
         }
 
@@ -159,6 +164,7 @@ class FinancialReportsController
     private function csv(Request $r, int $company, string $report, array $headings, $rows)
     {
         Access::audit($r, $company, 'Report exported', $report);
+        if($r->input('export')==='pdf')return \App\Modules\Accounting\Services\ReportPdf::download($r,$company,$report,$headings,$rows);
 
         return response()->streamDownload(function () use ($headings, $rows) {
             $out = fopen('php://output', 'w');
@@ -197,7 +203,8 @@ class FinancialReportsController
         $totals['ledger_debit']=(int)$control->debit;$totals['ledger_credit']=(int)$control->credit;
         // Ageing buckets remain invoice based; the main receivable/payable total reconciles to the ledger.
         if(!str_starts_with((string)$r->input('report'),'aged-'))$totals['outstanding']=$ledgerBalance;
-        if ($r->input('export') === 'csv') {
+        $r->attributes->set('accounting_report_summary',array_map(fn($n)=>Ledger::money($n),$totals));
+        if (in_array($r->input('export'),['csv','pdf'],true)) {
             return $this->csv($r, $company, $v['report'], ['Invoice', 'Contact', 'Date', 'Due date', 'Overdue days', 'Invoice total', 'Paid', 'Outstanding','Original currency','Original outstanding'], collect($rows)->map(fn ($i) => [$i['number'], $i['party_name'], $i['posting_date'], $i['due_date'], $i['overdue_days'], $i['total'], $i['paid'], $i['outstanding'],$i['original_currency'],$i['original_outstanding']])->concat($ledgerBalance!==$invoiceOutstanding?collect(['Open invoice balance'=>$invoiceOutstanding,'Unallocated receipts / other adjustments'=>$ledgerBalance-$invoiceOutstanding,'Net ledger balance'=>$ledgerBalance])->map(fn($amount,$label)=>['',$label,'','','','','',Ledger::money($amount),'',''])->values():collect()));
         }
         $page = (int) ($v['page'] ?? 1);

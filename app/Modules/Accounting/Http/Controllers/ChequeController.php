@@ -20,11 +20,18 @@ class ChequeController
 
     public function index(Request $r)
     {
-        $v = $r->validate(['company_id' => 'required|integer', 'direction' => 'nullable|in:received,issued', 'status' => 'nullable|in:pending,deposited,clearing,cleared,bounced,cancelled,outstanding', 'search' => 'nullable|string|max:100', 'page' => 'nullable|integer|min:1', 'from' => 'nullable|required_with:to|date_format:Y-m-d', 'to' => 'nullable|required_with:from|date_format:Y-m-d|after_or_equal:from']);
+        $v = $r->validate(['alert' => 'nullable|in:bounced,overdue,today,upcoming', 'overview' => 'nullable|boolean', 'company_id' => 'required|integer', 'direction' => 'nullable|in:received,issued', 'status' => 'nullable|in:pending,deposited,clearing,cleared,bounced,cancelled,outstanding', 'search' => 'nullable|string|max:100', 'page' => 'nullable|integer|min:1', 'from' => 'nullable|required_with:to|date_format:Y-m-d', 'to' => 'nullable|required_with:from|date_format:Y-m-d|after_or_equal:from']);
         $company = (int) $v['company_id'];
         Access::company($r, $company, 'cheques.view');
         $q = DB::table('accounting_cheques as c')->join('accounting_parties as p', 'p.id', '=', 'c.party_id')->join('accounting_invoices as i', 'i.id', '=', 'c.invoice_id')->where('c.company_id', $company)->whereNotIn('c.id',\App\Modules\Accounting\Services\AdminRecordHistory::removed('cheque',$company,$v['to']??null));
         $snapshot = isset($v['to']) ? ChequeSnapshot::at($company, $v['to']) : null;
+        $alertIds = !empty($v['alert']) ? array_keys(array_filter($snapshot ?? ChequeSnapshot::at($company, now()->toDateString()), function ($c) use ($v) {
+            $asOf=$v['to']??now()->toDateString(); $date=$c['record']['cheque_date']??null;
+            if($v['alert']==='bounced')return $c['status']==='bounced';
+            if(!$date||!in_array($c['status'],['pending','deposited','clearing'],true))return false;
+            return match($v['alert']){'overdue'=>$date<$asOf,'today'=>$date===$asOf,'upcoming'=>$date>$asOf&&$date<=\Carbon\CarbonImmutable::parse($asOf)->addDays(7)->toDateString()};
+        })) : null;
+        if($alertIds!==null)$q->whereIn('c.id',$alertIds);
         $summary = [];
         foreach (['issued', 'received', 'bounced', 'cleared'] as $key) {
             if ($snapshot !== null) {
@@ -40,6 +47,10 @@ class ChequeController
                 $query->where('status', $key);
             }$summary[$key] = ['count' => (clone $query)->count(), 'amount' => Ledger::money((int) $query->sum('amount_minor'))];
         }
+        if (!empty($v['overview'])) {
+            $asOf = $v['to'] ?? now()->toDateString();
+            return ['summary' => $summary, 'outlook' => \App\Modules\Accounting\Services\ChequeOutlook::build($snapshot ?? ChequeSnapshot::at($company, $asOf), $asOf), 'from' => $v['from'] ?? null, 'to' => $asOf];
+        }
         if ($snapshot !== null) {
             $matching = array_filter($snapshot, function ($c) use ($v) {
                 if (! empty($v['direction']) && $c['direction'] !== $v['direction']) {
@@ -53,7 +64,7 @@ class ChequeController
                     return false;
                 }
 
-                return ! in_array($status, ['cleared', 'bounced']) || $c['date'] >= $v['from'];
+                return !empty($v['alert']) || ! in_array($status, ['cleared', 'bounced']) || $c['date'] >= $v['from'];
             });
             $q->whereIn('c.id', array_keys($matching));
         } else {
@@ -63,7 +74,7 @@ class ChequeController
             $q->where(fn ($q) => $q->where('c.cheque_number', 'ilike', '%'.$v['search'].'%')->orWhere('p.name', 'ilike', '%'.$v['search'].'%'));
         }
         $rows = $q->select('c.*', 'p.name as party_name', 'i.number as invoice_number')->orderByDesc('c.id')->paginate(15);
-        $rows->getCollection()->transform(function ($c) use ($snapshot) {
+        $rows->getCollection()->transform(function ($c) use ($snapshot, $v) {
             if ($snapshot !== null) {
                 $c->status = $snapshot[$c->id]['status'];$c->amount_minor=$snapshot[$c->id]['amount_minor'];$c->direction=$snapshot[$c->id]['direction'];foreach($snapshot[$c->id]['record']??[] as $key=>$value)$c->$key=$value;$historicalInvoice=DB::table('accounting_invoices')->where('id',$c->invoice_id)->where('company_id',$c->company_id)->first(['number','party_name']);if($historicalInvoice){$c->invoice_number=$historicalInvoice->number;$c->party_name=$historicalInvoice->party_name;}
             }

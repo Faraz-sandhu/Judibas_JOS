@@ -30,6 +30,23 @@ class AccountingLedgerTest extends TestCase
         $this->postJson('/accounting/api/books', ['company_id' => $this->company, 'version' => 0, 'currency' => 'PKR', 'approval_required' => false, 'start_date' => now()->subYear()->toDateString()])->assertOk();
     }
 
+    public function test_voucher_payment_methods_round_trip_validate_and_change_proof_fingerprint(): void
+    {
+        foreach(['cash','cash_deposit','bank_transfer','bank_deposit','cheque','non_cash'] as $method){
+            $body=$this->body('10.00');$body['payment_method']=$method;
+            $result=$this->postJson('/accounting/api/journals',$body)->assertOk()->json('journal');
+            $this->assertSame($method,$result['payment_method']);
+            $this->getJson('/accounting/api/journals?company_id='.$this->company.'&id='.$result['id'])->assertOk()->assertJsonPath('journal.payment_method',$method);
+            $oldHash=\App\Modules\Accounting\Services\PaymentProofs::fingerprint(DB::table('accounting_journals')->find($result['id']));
+            $body['id']=$result['id'];$body['version']=$result['version'];$body['payment_method']=$method==='cash'?'bank_transfer':'cash';
+            $updated=$this->postJson('/accounting/api/journals',$body)->assertOk()->json('journal');
+            $this->assertSame($body['payment_method'],$updated['payment_method']);
+            $this->assertNotSame($oldHash,\App\Modules\Accounting\Services\PaymentProofs::fingerprint(DB::table('accounting_journals')->find($result['id'])));
+        }
+        $bad=$this->body('10.00');$bad['payment_method']='unknown';
+        $this->postJson('/accounting/api/journals',$bad)->assertUnprocessable();
+    }
+
     public function test_super_admin_can_edit_root_and_used_accounts_and_archive_restore_hierarchy(): void
     {
         $j=$this->create($this->body('125.00'));
@@ -459,6 +476,11 @@ class AccountingLedgerTest extends TestCase
         $report->assertJsonPath('summary.opening','1000.00')->assertJsonPath('summary.inflow','100.00')->assertJsonPath('summary.outflow','30.00')->assertJsonPath('summary.net','70.00')->assertJsonPath('summary.closing','1070.00')->assertJsonPath('activities.operating','70.00')->assertJsonPath('internal_transfers_excluded',1)->assertJsonPath('review_count',0);
         $report->assertJsonPath('summary.cash_inflow','100.00')->assertJsonPath('summary.cash_outflow','80.00')->assertJsonPath('summary.bank_inflow','50.00')->assertJsonPath('summary.bank_outflow','0.00');
         $balances=collect($report->json('accounts'))->sum(fn($a)=>(float)$a['balance']);$this->assertSame(1070.0,$balances);
+        foreach([['all','inflow','150.00',2],['all','outflow','80.00',2],['cash','inflow','100.00',1],['cash','outflow','80.00',2],['bank','inflow','50.00',1],['bank','outflow','0.00',0]] as [$type,$direction,$total,$count]){
+            $this->getJson('/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>'cashflow','from'=>$date,'to'=>$date,'movement_type'=>$type,'movement_direction'=>$direction]))->assertOk()->assertJsonPath('total',$total)->assertJsonPath('entries.total',$count);
+        }
+        $this->getJson('/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>'cashflow','from'=>$date,'to'=>$date,'movement_type'=>'invalid','movement_direction'=>'inflow']))->assertUnprocessable();
+
     }
 
     public function test_cash_flow_separates_opening_entries_from_trading_cash_flow():void
@@ -477,6 +499,33 @@ class AccountingLedgerTest extends TestCase
             $this->create($this->body($amount,['lines'=>[['account_id'=>$id,'debit'=>$amount,'credit'=>'0.00'],['account_id'=>$this->accounts['1110'],'debit'=>'0.00','credit'=>$amount]]]));
         }
         $this->getJson('/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>'cashflow','from'=>now()->toDateString(),'to'=>now()->toDateString()]))->assertOk()->assertJsonPath('activities.financing','200.00')->assertJsonPath('activities.investing','-50.00')->assertJsonPath('activities.review','-10.00')->assertJsonPath('review_count',1)->assertJsonPath('summary.closing','140.00');
+    }
+
+    public function test_cash_movement_details_paginate_without_losing_the_total():void
+    {
+        $lines=array_fill(0,31,['account_id'=>$this->accounts['1110'],'debit'=>'1.00','credit'=>'0.00']);
+        $lines[]=['account_id'=>$this->accounts['4100'],'debit'=>'0.00','credit'=>'31.00'];
+        $this->create($this->body('31.00',['lines'=>$lines]));
+        $query=['company_id'=>$this->company,'report'=>'cashflow','from'=>now()->toDateString(),'to'=>now()->toDateString(),'movement_type'=>'all','movement_direction'=>'inflow'];
+        $first=$this->getJson('/accounting/api/reports?'.http_build_query($query))->assertOk()->assertJsonPath('entries.total',31)->assertJsonPath('entries.last_page',2)->assertJsonPath('total','31.00');
+        $first->assertJsonCount(25,'entries.data');
+        $last=$this->getJson('/accounting/api/reports?'.http_build_query($query+['page'=>2]))->assertOk()->assertJsonPath('total','31.00')->assertJsonPath('entries.current_page',2)->assertJsonCount(6,'entries.data');
+        $this->assertEmpty(array_intersect(array_column($first->json('entries.data'),'id'),array_column($last->json('entries.data'),'id')));
+    }
+
+    public function test_all_existing_csv_reports_also_export_real_pdfs():void
+    {
+        $this->create($this->body('125.00'));
+        $date=now()->toDateString();
+        foreach(['trial','profit','balance','ledger','receivables','payables','cashflow','customer-ledger','supplier-ledger','expense-report','income-report','sales-report','cash-book','bank-book','aged-receivables','aged-payables'] as $report){
+            $response=$this->get('/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>$report,'from'=>$date,'to'=>$date,'export'=>'pdf']),['Accept'=>'application/pdf'])->assertOk()->assertHeader('Content-Type','application/pdf');
+            $this->assertStringStartsWith('%PDF-',$response->getContent(),$report);
+        }
+        $this->get('/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>'trial','trial_columns'=>'2','from'=>$date,'to'=>$date,'export'=>'pdf']))->assertOk()->assertHeader('Content-Type','application/pdf');
+        $this->get('/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>'profit','basis'=>'cash','from'=>$date,'to'=>$date,'export'=>'pdf']))->assertOk()->assertHeader('Content-Type','application/pdf');
+        $this->get('/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>'trial','from'=>$date,'to'=>$date,'export'=>'csv']))->assertOk()->assertHeader('Content-Type','text/csv; charset=UTF-8');
+        $this->withSession(['judibas_admin'=>false]);
+        $this->getJson('/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>'trial','from'=>$date,'to'=>$date,'export'=>'pdf']))->assertForbidden();
     }
 
     private function body(string $amount = '100.00', array $replace = []): array
