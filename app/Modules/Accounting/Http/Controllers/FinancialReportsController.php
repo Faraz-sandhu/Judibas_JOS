@@ -201,10 +201,15 @@ class FinancialReportsController
             $totals['outstanding'] += $outstanding;$totals[$bucket] += $outstanding;
             $rows[] = ['id' => $i->id, 'number' => $i->number, 'party_name' => $i->party_name, 'posting_date' => $i->posting_date, 'due_date' => $i->due_date, 'overdue_days' => $days, 'total' => Ledger::money($i->total_minor), 'paid' => Ledger::money((int) $i->paid), 'outstanding' => Ledger::money($outstanding), 'bucket' => $bucket,'original_currency'=>$i->currency??$currency,'original_outstanding'=>Ledger::money(($i->foreign_total_minor??$i->total_minor)-(int)$i->foreign_paid)];
         }
-        $control = DB::table('accounting_journal_lines as l')->join('accounting_journals as j','j.id','=','l.journal_id')->join('accounting_accounts as a','a.id','=','l.account_id')
+        $controlQuery = DB::table('accounting_journal_lines as l')->join('accounting_journals as j','j.id','=','l.journal_id')->join('accounting_accounts as a','a.id','=','l.account_id')
             ->where('l.company_id',$company)->where('j.company_id',$company)->where('a.company_id',$company)
-            ->where('a.account_type',$v['report']==='receivables'?'Receivable':'Payable')->whereIn('j.status',['posted','reversed'])->where('j.posting_date','<=',$v['to'])
-            ->selectRaw('COALESCE(SUM(l.debit_minor),0) as debit,COALESCE(SUM(l.credit_minor),0) as credit')->first();
+            ->where('a.account_type',$v['report']==='receivables'?'Receivable':'Payable')->whereIn('j.status',['posted','reversed'])->where('j.posting_date','<=',$v['to']);
+        $control = (clone $controlQuery)->selectRaw('COALESCE(SUM(l.debit_minor),0) as debit,COALESCE(SUM(l.credit_minor),0) as credit')->first();
+        $accountBalances = (clone $controlQuery)->select('a.id','a.code','a.name')->selectRaw('SUM(l.debit_minor) as debit, SUM(l.credit_minor) as credit, COUNT(DISTINCT j.id) as entry_count')
+            ->groupBy('a.id','a.code','a.name')->orderBy('a.code')->get()->map(function ($a) use ($v) {
+                $balance=$v['report']==='receivables'?(int)$a->debit-(int)$a->credit:(int)$a->credit-(int)$a->debit;
+                return ['id'=>$a->id,'code'=>$a->code,'name'=>$a->name,'debit'=>Ledger::money((int)$a->debit),'credit'=>Ledger::money((int)$a->credit),'balance'=>Ledger::money($balance),'entry_count'=>(int)$a->entry_count];
+            })->filter(fn($a)=>(float)$a['balance']!==0.0)->values();
         $invoiceOutstanding=$totals['outstanding'];
         $ledgerBalance=$v['report']==='receivables'?(int)$control->debit-(int)$control->credit:(int)$control->credit-(int)$control->debit;
         $totals['invoice_outstanding']=$invoiceOutstanding;
@@ -219,6 +224,6 @@ class FinancialReportsController
         }
         $page = (int) ($v['page'] ?? 1);
 
-        return ['currency' => $currency, 'report' => $v['report'], 'to' => $v['to'], 'summary' => array_map(fn ($n) => Ledger::money($n), $totals), 'rows' => array_slice($rows, ($page - 1) * 30, 30), 'total' => count($rows), 'last_page' => max(1, (int) ceil(count($rows) / 30))];
+        return ['account_balances'=>$accountBalances, 'currency' => $currency, 'report' => $v['report'], 'to' => $v['to'], 'summary' => array_map(fn ($n) => Ledger::money($n), $totals), 'rows' => array_slice($rows, ($page - 1) * 30, 30), 'total' => count($rows), 'last_page' => max(1, (int) ceil(count($rows) / 30))];
     }
 }

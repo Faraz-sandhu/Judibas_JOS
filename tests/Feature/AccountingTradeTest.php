@@ -68,6 +68,18 @@ class AccountingTradeTest extends TestCase
         $this->assertSame('Renamed customer',DB::table('accounting_accounts')->find($customer->account_id)->name);
     }
 
+    public function test_receivable_without_invoice_shows_its_posted_account_source(): void
+    {
+        $j=$this->postJson('/accounting/api/journals',['company_id'=>$this->company,'request_key'=>(string)Str::uuid(),'posting_date'=>now()->toDateString(),'kind'=>'general','lines'=>[
+            ['account_id'=>$this->accounts['1130'],'debit'=>'7440.00','credit'=>'0.00'],
+            ['account_id'=>$this->accounts['4100'],'debit'=>'0.00','credit'=>'7440.00']]])->assertOk()->json('journal');
+        $query='/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>'receivables','from'=>now()->startOfMonth()->toDateString(),'to'=>now()->toDateString()]);
+        $this->getJson($query)->assertOk()->assertJsonPath('summary.outstanding','0.00')->assertJsonCount(0,'account_balances');
+        $this->postJson('/accounting/api/journals/'.$j['id'].'/post',['company_id'=>$this->company,'version'=>$j['version']])->assertOk();
+        $this->getJson($query)->assertOk()->assertJsonPath('summary.outstanding','7440.00')->assertJsonPath('summary.invoice_outstanding','0.00')
+            ->assertJsonPath('account_balances.0.id',$this->accounts['1130'])->assertJsonPath('account_balances.0.balance','7440.00')->assertJsonPath('account_balances.0.entry_count',1)->assertJsonCount(0,'rows');
+    }
+
     public function test_manual_receipt_reconciles_receivables_without_falsely_settling_an_invoice():void
     {
         $invoice=$this->create($this->body());
@@ -78,7 +90,7 @@ class AccountingTradeTest extends TestCase
         $query='/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>'receivables','from'=>now()->startOfMonth()->toDateString(),'to'=>now()->toDateString()]);
         $this->getJson($query)->assertOk()->assertJsonPath('summary.outstanding','250.03');
         $this->postJson('/accounting/api/journals/'.$j['id'].'/post',['company_id'=>$this->company,'version'=>$j['version']])->assertOk();
-        $this->getJson($query)->assertOk()->assertJsonPath('summary.outstanding','150.03')->assertJsonPath('summary.invoice_outstanding','250.03')->assertJsonPath('summary.unallocated_adjustments','-100.00')->assertJsonPath('rows.0.paid','0.00');
+        $this->getJson($query)->assertOk()->assertJsonPath('summary.outstanding','150.03')->assertJsonPath('summary.invoice_outstanding','250.03')->assertJsonPath('summary.unallocated_adjustments','-100.00')->assertJsonPath('rows.0.paid','0.00')->assertJsonPath('account_balances.0.balance','150.03');
         $this->assertSame(0,DB::table('accounting_payments')->where('invoice_id',$invoice['id'])->count());
     }
 
