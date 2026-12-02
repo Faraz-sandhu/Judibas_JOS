@@ -14,7 +14,7 @@ const points=computed(()=>{let balance=Math.round(Number(props.opening||0)*100);
 watch(()=>props.outlook,()=>selected.value=0);
 const extent=computed(()=>{const values=points.value.map(p=>p.balance);const low=Math.min(...values),high=Math.max(...values);const pad=Math.max((high-low)*.15,Math.abs(high)*.04,1);return {low:low-pad,high:high+pad};});
 const x=(i:number)=>68+i*(chartWidth.value-90)/Math.max(points.value.length-1,1);
-const y=(n:number)=>125-(n-extent.value.low)/(extent.value.high-extent.value.low)*105;
+const y=(n:number)=>250-(n-extent.value.low)/(extent.value.high-extent.value.low)*225;
 const path=computed(()=>points.value.map((p,i)=>(i?'L':'M')+x(i)+','+y(p.balance)).join(' '));
 const active=computed(()=>points.value[selected.value]||points.value[0]);
 const ticks=computed(()=>Array.from({length:4},(_,i)=>extent.value.low+(extent.value.high-extent.value.low)*i/3));
@@ -27,13 +27,13 @@ const totalOut=computed(()=>points.value.reduce((n,p)=>n+Math.round(p.outflow*10
  <header><div><p class="eyebrow">CASH PLANNING</p><h3>Cash flow forecast</h3><p class="muted">{{date(outlook.as_of)}} &ndash; {{date(outlook.to)}} &middot; {{currency}}</p></div><span class="ac-forecast-basis">Based on scheduled PDCs</span></header>
  <div class="ac-forecast-summary"><div><small>Opening position</small><strong><FinancialAmount :formatted="money(Number(opening))"/></strong></div><div><small>Expected receipts</small><strong><FinancialAmount :formatted="money(totalIn)"/></strong></div><div><small>Expected payments</small><strong><FinancialAmount :formatted="money(totalOut)"/></strong></div><div><small>Projected closing</small><strong><FinancialAmount :formatted="money(points[points.length-1].balance)"/></strong></div></div>
  <div ref="chartHost" class="ac-forecast-plot">
-  <svg @mousemove="inspect" class="ac-forecast-chart" :viewBox="'0 0 '+chartWidth+' 160'" role="img" :aria-label="'PDC-based forecast. Projected closing '+money(points[points.length-1].balance)+' '+currency">
-   <defs><linearGradient :id="gradientId" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--ac-accent)" stop-opacity=".18"/><stop offset="100%" stop-color="var(--ac-accent)" stop-opacity=".01"/></linearGradient></defs><path :d="path+' L'+x(points.length-1)+',125 L'+x(0)+',125 Z'" :fill="'url(#'+gradientId+')'"/>
+  <svg @mousemove="inspect" class="ac-forecast-chart" :viewBox="'0 0 '+chartWidth+' 290'" role="img" :aria-label="'PDC-based forecast. Projected closing '+money(points[points.length-1].balance)+' '+currency">
+   <defs><linearGradient :id="gradientId" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--ac-accent)" stop-opacity=".18"/><stop offset="100%" stop-color="var(--ac-accent)" stop-opacity=".01"/></linearGradient></defs><path :d="path+' L'+x(points.length-1)+',250 L'+x(0)+',250 Z'" :fill="'url(#'+gradientId+')'"/>
    <g v-for="tick in ticks" :key="tick"><line x1="68" :x2="chartWidth-22" :y1="y(tick)" :y2="y(tick)" class="ac-forecast-grid"/><text x="56" :y="y(tick)+4" text-anchor="end">{{compact(tick)}}</text></g>
    <line v-if="extent.low<=0&&extent.high>=0" x1="68" :x2="chartWidth-22" :y1="y(0)" :y2="y(0)" class="ac-forecast-zero"/>
    <path :d="path" class="ac-forecast-line"/><g v-for="(point,i) in points.filter((p:any,index:number)=>index===0||p.inflow||p.outflow)" :key="point.date"><circle :cx="x(points.indexOf(point))" :cy="y(point.balance)" r="3" class="ac-forecast-dot"/></g>
-   <g v-for="(point,i) in points" :key="point.date"><circle :cx="x(i)" :cy="y(point.balance)" r="10" fill="transparent" @mouseenter="selected=i" @click="selected=i"><title>{{date(point.date)}}: {{money(point.balance)}} {{currency}}</title></circle><text v-if="i===0||i===points.length-1||(chartWidth>550&&i%7===0&&i<points.length-3)" :x="x(i)" y="148" text-anchor="middle">{{date(point.date).slice(0,5)}}</text></g>
-   <line :x1="x(selected)" :x2="x(selected)" y1="20" y2="127" class="ac-forecast-guide"/><circle :cx="x(selected)" :cy="y(active.balance)" r="4" class="ac-forecast-dot"/>
+   <g v-for="(point,i) in points" :key="point.date"><circle :cx="x(i)" :cy="y(point.balance)" r="10" fill="transparent" @mouseenter="selected=i" @click="selected=i"><title>{{date(point.date)}}: {{money(point.balance)}} {{currency}}</title></circle><text v-if="i===0||i===points.length-1||(chartWidth>550&&i%7===0&&i<points.length-3)" :x="x(i)" y="277" text-anchor="middle">{{date(point.date).slice(0,5)}}</text></g>
+   <line :x1="x(selected)" :x2="x(selected)" y1="20" y2="252" class="ac-forecast-guide"/><circle :cx="x(selected)" :cy="y(active.balance)" r="4" class="ac-forecast-dot"/>
   </svg>
   <div v-if="totalIn||totalOut" class="ac-forecast-reading"><label>As of <select v-model.number="selected" aria-label="Forecast date"><option v-for="(point,i) in points" :key="point.date" :value="i">{{date(point.date)}}</option></select></label><span>Projected balance <strong>{{currency}} <FinancialAmount :formatted="money(active.balance)"/></strong></span></div>
   <p v-else class="ac-forecast-flat-note">No scheduled PDC receipts or payments in this period. Projected balance stays at {{currency}} {{money(Number(opening))}}.</p>
@@ -59,3 +59,7 @@ const totalOut=computed(()=>points.value.reduce((n,p)=>n+Math.round(p.outflow*10
 <style scoped>@media(min-width:1001px) and (max-width:1500px){.ac-forecast-summary{grid-template-columns:1fr 1fr;gap:12px}.ac-forecast-summary>div+div{padding-left:0;border-left:0}}</style>
 
 <style scoped>.ac-forecast{display:flex;flex-direction:column}.ac-forecast-plot{flex:1;display:flex;flex-direction:column;justify-content:center}.ac-forecast-chart{height:200px;cursor:crosshair}.ac-forecast-note{margin-top:10px}.ac-forecast-line{stroke-width:2.8}.ac-forecast-summary strong{font-size:16px}</style>
+
+<style scoped>
+.ac-forecast header h3{font-size:13px;margin:0 0 3px}.ac-forecast header .eyebrow{display:none}.ac-forecast-summary{margin:8px 0 4px;padding-bottom:8px;gap:8px}.ac-forecast-summary small{font-size:10px;margin-bottom:3px}.ac-forecast-summary strong{font-size:15px}.ac-forecast-chart{height:290px}.ac-forecast-line{stroke-width:3.5;vector-effect:non-scaling-stroke}.ac-forecast-plot{justify-content:flex-start}.ac-forecast header p{font-size:10px}@media(max-width:650px){.ac-forecast-chart{height:260px}}
+</style>

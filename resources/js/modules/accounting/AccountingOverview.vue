@@ -113,3 +113,7 @@ useAccountingAlerts(error);
 <style>.ac-dashboard-charts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px;margin-top:12px;align-items:stretch}.ac-dashboard-charts>.ac-forecast{margin:0}.ac-dashboard-charts-single{grid-template-columns:minmax(0,1fr)}@media(max-width:1000px){.ac-dashboard-charts{grid-template-columns:minmax(0,1fr)}}</style>
 
 <style>.ac-overview-live-state{font-size:11px;color:var(--muted);margin:0 0 10px}</style>
+
+<style>
+.ac-financial-dashboard .ac-pdc-alerts header .eyebrow{display:none}.ac-financial-dashboard .ac-pdc-alerts h3{font-size:13px;margin:0 0 4px}.ac-financial-dashboard .ac-pdc-alert-counts button{min-height:52px;font-size:12px;display:flex;align-items:center;justify-content:space-between;gap:12px}.ac-financial-dashboard .ac-pdc-alert-counts button strong{font-size:23px;font-variant-numeric:tabular-nums}.ac-financial-dashboard .ac-pdc-alert-list button strong{font-size:14px}.ac-financial-dashboard .ac-pdc-alert-list button small{font-size:11px}
+</style>

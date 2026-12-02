@@ -209,3 +209,15 @@ html[data-accounting-design="refreshed"] .ac-tree-connectors{--tree-line:color-m
 html[data-accounting-design="refreshed"] .ac-tree-row.selected{background:color-mix(in srgb,var(--ac-accent) 12%,var(--rail));box-shadow:inset 3px 0 var(--ac-accent)}
 html[data-accounting-design="refreshed"] .ac-tree-row:is(.selected,:hover) .ac-tree-connectors{--tree-line:var(--ac-accent)}
 html[data-accounting-design="refreshed"] .ac-tree-row:hover{background:color-mix(in srgb,var(--ac-accent) 7%,var(--rail))}
+
+/* Prioritise financial data over dashboard headings. */
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-charts h3,
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-pdc-alerts h3{font-size:13px;margin:0 0 3px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-charts .ac-forecast-chart{height:290px;max-height:none}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-charts .ac-ie-column-chart svg{height:330px;max-height:none}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-charts .ac-forecast-plot{min-height:0}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-charts .ac-forecast-summary{margin:8px 0 4px;padding-bottom:8px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-charts .ac-forecast-flat-note{display:block;font-size:10px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-pdc-alerts>header{padding-bottom:8px;margin-bottom:8px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-pdc-alert-counts button strong{font-size:23px}
+@media(max-width:650px){html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-charts .ac-forecast-chart{height:260px}html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-charts .ac-ie-column-chart svg{height:280px}}
