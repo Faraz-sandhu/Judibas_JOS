@@ -118,3 +118,11 @@
 /* Credit balances use parentheses in both the tree and account detail. */
 .ac-workspace .ac-credit-balance{color:#c73838}
 [data-theme="dark"] .ac-workspace .ac-credit-balance{color:#ff8585}
+
+/* Attachment actions are controls, not full-height document cards. */
+.ac-signed-copies article>div:last-child{align-items:center;align-self:center;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.ac-signed-copies article>div:last-child>.button,.ac-signed-copies .ac-admin-actions-compact>.button{display:inline-flex;align-items:center;justify-content:center;align-self:center;flex:0 0 auto;min-height:34px;height:34px;padding:7px 11px;box-sizing:border-box;white-space:nowrap;margin:0;font-size:11px}
+.ac-signed-copies article>div:first-child{flex:1;min-width:0}
+.ac-signed-copies article{padding:12px 14px;gap:12px}
+.ac-signed-copies .ac-admin-actions-compact{padding:0;margin:0;border:0}
+@media(max-width:700px){.ac-signed-copies article>div:last-child{align-self:flex-start;justify-content:flex-start;width:100%}}
