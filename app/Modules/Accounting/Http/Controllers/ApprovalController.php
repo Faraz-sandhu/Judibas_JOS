@@ -51,7 +51,7 @@ class ApprovalController
         $v=$r->validate(['company_id'=>'required|integer','type'=>'required|in:journal,invoice,payment','id'=>'required|integer']);$company=(int)$v['company_id'];
         Access::company($r,$company,'workflow.view');$document=Flow::document($company,$v['type'],(int)$v['id']);
         $approval=Flow::approval($company,$v['type'],(int)$v['id']);
-        return ['print_url'=>$v['type']==='journal'&&Permissions::can($r,$document['permission'].'.print')?'/accounting/'.(isset(\App\Modules\Accounting\Services\VoucherTypes::TYPES[$document['row']->kind])?'vouchers':'journals').'/'.$v['id'].'/print?company_id='.$company.'&version='.$document['row']->version:null,'workflow_mode'=>$v['type']==='journal'?'paper':'online','enabled'=>Flow::enabled($company,$v['type'],(int)$v['id']),'approval'=>$approval?$this->decorate($r,$approval):null,
+        return ['document_status'=>$document['row']->status,'print_url'=>$v['type']==='journal'&&Permissions::can($r,$document['permission'].'.print')?'/accounting/'.(isset(\App\Modules\Accounting\Services\VoucherTypes::TYPES[$document['row']->kind])?'vouchers':'journals').'/'.$v['id'].'/print?company_id='.$company.'&version='.$document['row']->version:null,'workflow_mode'=>$v['type']==='journal'?'paper':'online','enabled'=>Flow::enabled($company,$v['type'],(int)$v['id']),'approval'=>$approval?$this->decorate($r,$approval):null,
             'can_submit'=>Flow::enabled($company,$v['type'],(int)$v['id'])&&$document['row']->status==='draft'&&(!$approval||in_array($approval->stage,['returned','withdrawn']))&&Permissions::can($r,'workflow.submit')&&Permissions::can($r,$document['permission'].'.view')];
     }
 

@@ -3,7 +3,7 @@ import {ref,computed} from 'vue';
 import {useAccountingSuperAdmin} from './permissions';
 import {useAccountingAlerts} from './useAccountingAlerts';
 import AccountingSelect from './AccountingSelect.vue';
-import AdminDialog from '../../AdminDialog.vue';
+import AdminDialog from './AccountingDialog.vue';
 const props=defineProps<{company:number;record:any;accounts:any[];csrf?:string}>(),emit=defineEmits(['changed','notice']);
 const superAdmin=useAccountingSuperAdmin(),editing=ref(false),busy=ref(false),form=ref<any>({}),error=ref('');useAccountingAlerts(error);
 const parents=computed(()=>props.accounts.filter(a=>a.id!==props.record.id&&a.is_group&&a.root_type===props.record.root_type&&!a.archived));

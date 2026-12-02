@@ -5,7 +5,7 @@ import {addRowOnEnter} from './entryRows';
 import {useAccountingPermissions} from './permissions';
 const can=useAccountingPermissions();
 import {computed,onBeforeUnmount,ref,watch} from 'vue';
-import AdminDialog from '../../AdminDialog.vue';
+import AdminDialog from './AccountingDialog.vue';
 import AccountingSelect from './AccountingSelect.vue';
 const props=defineProps<{entryId:number;company:number;accounts:any[];csrf?:string}>();
 const emit=defineEmits(['close','saved']);

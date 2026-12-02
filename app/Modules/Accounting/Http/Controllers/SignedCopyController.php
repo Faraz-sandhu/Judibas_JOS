@@ -27,7 +27,7 @@ class SignedCopyController
                 abort_unless($initial||$a->version===(int)$v['version'],409,'The approval changed. Refresh before uploading.');
                 $document=Flow::document($company,'journal',$a->document_id);$row=$document['row'];
                 abort_unless((PlatformAccess::super($r)||($row->status==='draft'&&$row->version===$a->document_version)),409,'The voucher changed. Submit the latest saved version.');
-                if(!PlatformAccess::super($r))Ledger::checkDate(Ledger::book($company),$row->posting_date,$row->posting_date>now()->toDateString());
+                if(!PlatformAccess::super($r))Ledger::checkDate(Ledger::book($company),$row->posting_date,$row->posting_date>now()->toDateString(), $r);
                 $mime=$file->getMimeType();abort_unless(in_array($mime,['image/jpeg','image/png','image/webp','application/pdf'],true),422,'Upload a JPG, PNG, WebP image or PDF.');
                 $path=$file->store('accounting-signed-copies/'.$company,'local');abort_unless($path,500,'Unable to save the signed copy.');
                 $name=mb_substr(str_replace(["\r","\n",'\\','/'],'_',basename($file->getClientOriginalName())),0,240);

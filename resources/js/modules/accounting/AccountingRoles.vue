@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import {useAccountingAlerts} from './useAccountingAlerts';
 import {useAccountingLiveRefresh} from './workspaceRealtime';
-import {ref,computed,onMounted} from 'vue';import AdminDialog from '../../AdminDialog.vue';
+import {ref,computed,onMounted} from 'vue';import AdminDialog from './AccountingDialog.vue';
 const props=defineProps<{openId?:number;csrf?:string}>(),emit=defineEmits(['notice','changed']);
 const data=ref<any>(null),form=ref<any>(null),busy=ref(false),error=ref(''),search=ref('');
 const readOnly=computed(()=>!!form.value?.protected||!data.value?.can_manage);

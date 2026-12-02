@@ -2,7 +2,7 @@
 import FinancialAmount from '../../components/FinancialAmount.vue';
 import {useAccountingAlerts} from './useAccountingAlerts';
 import {useAccountingLiveRefresh} from './workspaceRealtime';
-import {ref,watch,onBeforeUnmount} from 'vue';import AccountingSelect from './AccountingSelect.vue';import AdminDialog from '../../AdminDialog.vue';import AccountingApprovalPanel from './AccountingApprovalPanel.vue';
+import {ref,watch,onBeforeUnmount} from 'vue';import AccountingSelect from './AccountingSelect.vue';import AdminDialog from './AccountingDialog.vue';import AccountingApprovalPanel from './AccountingApprovalPanel.vue';
 const props=defineProps<{openId?:number;company:number;accounts:any[];csrf?:string}>(),emit=defineEmits(['notice']);const data=ref<any>(null),selected=ref<any>(null),stage=ref(''),page=ref(1),loading=ref(false),error=ref('');let generation=0;
 const money=(v:any)=>Number(v||0).toLocaleString('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2});
 async function openTarget(){if(!props.openId)return;try{const r=await fetch('/accounting/api/approvals?company_id='+props.company+'&id='+props.openId,{headers:{Accept:'application/json'}});const d=await r.json();if(!r.ok)throw Error(d.message);selected.value=d.entries?.data?.[0]||null;if(!selected.value)error.value='This approval is no longer available.';}catch(e){error.value=(e as Error).message;}}

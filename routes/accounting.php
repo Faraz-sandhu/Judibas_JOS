@@ -30,6 +30,7 @@ Route::prefix('accounting/api')->middleware(\App\Modules\Accounting\Http\Middlew
     Route::get('realtime/config', [\App\Modules\Accounting\Http\Controllers\WorkspaceRealtimeController::class, 'config']);
     Route::post('realtime/auth', [\App\Modules\Accounting\Http\Controllers\WorkspaceRealtimeController::class, 'auth']);
     Route::get('report-parties',[\App\Modules\Accounting\Http\Controllers\FinancialReportsController::class,'parties']);
+    Route::get('chart-export',[ChartOfAccountsController::class,'export']);
     Route::get('journal-parties',[\App\Modules\Accounting\Http\Controllers\JournalController::class,'parties']);
     Route::get('items',[\App\Modules\Accounting\Http\Controllers\ItemController::class,'index']);
     Route::post('items',[\App\Modules\Accounting\Http\Controllers\ItemController::class,'save']);

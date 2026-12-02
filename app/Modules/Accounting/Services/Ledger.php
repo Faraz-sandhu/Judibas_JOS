@@ -39,8 +39,16 @@ class Ledger
         return GlobalPolicy::apply($book);
     }
 
-    public static function checkDate(object $book, string $date, bool $allowFutureDraft = false): void
+    public static function dateOverride(?Request $actor): bool
     {
+        return $actor && $actor->hasSession() && \App\Services\PlatformAccess::super($actor);
+    }
+
+    public static function checkDate(object $book, string $date, bool $allowFutureDraft = false, ?Request $actor = null): void
+    {
+        $override=self::dateOverride($actor);
+        if (DB::getDriverName()==='pgsql' && DB::transactionLevel()>0) DB::select("SELECT set_config('judibas.accounting_date_override', ?, true)",[$override?'on':'off']);
+        if ($override) return;
         abort_if($date < $book->start_date, 422, 'The posting date is before the start of these books.');
         abort_if($book->locked_through && $date <= $book->locked_through, 422, 'This accounting period is locked. Choose an open posting date.');
         abort_if(!$allowFutureDraft && $date > now()->toDateString(), 422, 'Future-dated entries cannot be posted.');
@@ -159,7 +167,7 @@ class Ledger
         CashCustody::guardPost($journal);
         PaymentProofs::requireCurrent($journal);
         ImprestFunds::guardPost($company, $journal);
-        self::checkDate(self::book($company), $journal->posting_date);
+        self::checkDate(self::book($company), $journal->posting_date, false, $r);
         $lines = DB::table('accounting_journal_lines')->where('journal_id', $journal->id)->get()->map(fn ($l) => ['account_id' => $l->account_id, 'debit' => self::money($l->debit_minor), 'credit' => self::money($l->credit_minor), 'description' => $l->description, 'party_id'=>$l->party_id])->all();
         $validated = self::lines($company, $lines, in_array($journal->kind, array_merge(['general','opening','reversal'], array_keys(VoucherTypes::TYPES)), true));
         $originalLines=DB::table('accounting_journal_lines')->where('journal_id',$journal->id)->get();
@@ -181,8 +189,8 @@ class Ledger
             abort_unless($original, 404);
             abort_unless($original->status === 'posted' && ! $original->reversal_of, 409, 'Only an original posted entry can be reversed once.');
             abort_unless($original->version === (int) $v['version'], 409, 'This journal changed. Reopen it before reversing.');
-            self::checkDate(self::book($company), $v['posting_date']);
-            abort_if($v['posting_date'] < $original->posting_date, 422, 'A reversal cannot be dated before the original entry.');
+            self::checkDate(self::book($company), $v['posting_date'], false, $r);
+            abort_if(!self::dateOverride($r) && $v['posting_date'] < $original->posting_date, 422, 'A reversal cannot be dated before the original entry.');
             ImprestFunds::guardReverse($company, $id, $v['posting_date']);
             if ($custody = CashCustody::transfer($id)) abort_if(CashCustody::balance($custody->destination_account_id, $v['posting_date']) < $custody->amount_minor, 422, 'The receiving cash account has insufficient funds to reverse this custody transfer.');
             $rid = DB::table('accounting_journals')->insertGetId(['company_id' => $company, 'request_key' => (string) \Illuminate\Support\Str::uuid(), 'number' => VoucherNumber::next($company,'JV'), 'posting_date' => $v['posting_date'], 'currency'=>$original->currency,'exchange_rate'=>$original->exchange_rate,'kind' => 'reversal', 'remarks' => 'Reversal of '.$original->number.': '.trim($v['reason']), 'reversal_of' => $id, 'reversal_reason' => trim($v['reason']), 'created_by' => $r->user()?->id, 'created_at' => now(), 'updated_at' => now()]);

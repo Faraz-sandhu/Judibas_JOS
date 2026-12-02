@@ -109,8 +109,8 @@ class ImprestController
             Ledger::lock($company);
             $book = Ledger::book($company);
             $futureVoucher=$v['posting_date']>now()->toDateString();
-            abort_if($futureVoucher&&!\App\Services\PlatformAccess::super($r),403,'Only Super Admin can create or change a post-dated voucher.');
-            Ledger::checkDate($book, $v['posting_date'], $futureVoucher);
+            abort_if($futureVoucher&&!Ledger::dateOverride($r),403,'Only Super Admin can create or change a post-dated voucher.');
+            Ledger::checkDate($book, $v['posting_date'], $futureVoucher, $r);
             $fund = DB::table('accounting_imprest_funds')->where('company_id', $company)->find($v['fund_id']);
             abort_unless($fund && $fund->active, 422, 'Choose an active fund in this company.');
             if ($type === 'spending' && ! Permissions::can($r, 'imprest.manage')) {
@@ -154,7 +154,7 @@ class ImprestController
 
     public function post(Request $r, int $id)
     {
-        abort_unless(\App\Services\PlatformAccess::super($r),403,'Only Super Admin can post vouchers.');
+        abort_unless(Ledger::dateOverride($r),403,'Only Super Admin can post vouchers.');
         $v = $r->validate(['company_id' => 'required|integer', 'version' => 'required|integer|min:1']);
         $company = (int) $v['company_id'];
         Access::company($r, $company, 'imprest.post');

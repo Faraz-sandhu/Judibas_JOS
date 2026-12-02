@@ -11,7 +11,7 @@ class AdminExtendedRecordController
  private function authorize(Request $r,int $company):void{abort_unless(PlatformAccess::super($r),403,'Only Super Admin can manage these records.');Access::company($r,$company);}
  public function action(Request $r,string $type,int $id){
   abort_unless(PlatformAccess::super($r),403,'Only Super Admin can manage these records.');
-  $v=$r->validate(['company_id'=>'required|integer','version'=>'required|integer|min:1','action'=>'required|in:edit,delete,restore','reason'=>'required|string|min:5|max:2000','posting_date'=>'nullable|date_format:Y-m-d|before_or_equal:today']);
+  $v=$r->validate(['company_id'=>'required|integer','version'=>'required|integer|min:1','action'=>'required|in:edit,delete,restore','reason'=>'required|string|min:5|max:2000','posting_date'=>('nullable|date_format:Y-m-d'.(Ledger::dateOverride($r)?'':'|before_or_equal:today'))]);
   $company=(int)$v['company_id'];$this->authorize($r,$company);
   return DB::transaction(function()use($r,$v,$company,$type,$id){
    // Linked orders lock both companies in consistent order.
@@ -88,24 +88,24 @@ class AdminExtendedRecordController
  }
  public function saveCheque(Request $r,int $id){
   abort_unless(PlatformAccess::super($r),403,'Only Super Admin can manage these records.');
-  $v=$r->validate(['company_id'=>'required|integer','version'=>'required|integer|min:1','invoice_id'=>'required|integer','bank_account_id'=>'required|integer','cheque_number'=>'required|string|max:100','drawee_bank'=>'required|string|max:150','cheque_date'=>'required|date_format:Y-m-d','recorded_date'=>'required|date_format:Y-m-d|before_or_equal:today','amount'=>'required','notes'=>'nullable|string|max:2000','reason'=>'required|string|min:5|max:2000']);
+  $v=$r->validate(['company_id'=>'required|integer','version'=>'required|integer|min:1','invoice_id'=>'required|integer','bank_account_id'=>'required|integer','cheque_number'=>'required|string|max:100','drawee_bank'=>'required|string|max:150','cheque_date'=>'required|date_format:Y-m-d','recorded_date'=>('required|date_format:Y-m-d'.(Ledger::dateOverride($r)?'':'|before_or_equal:today')),'amount'=>'required','notes'=>'nullable|string|max:2000','reason'=>'required|string|min:5|max:2000']);
   $company=(int)$v['company_id'];$this->authorize($r,$company);
   return DB::transaction(function()use($r,$v,$id,$company){
    Ledger::lock($company);History::assertLive('cheque',$company,$id);
    $old=DB::table('accounting_cheques')->where('company_id',$company)->where('id',$id)->lockForUpdate()->first();abort_unless($old,404);abort_unless($old->version===(int)$v['version'],409,'Cheque changed. Reopen it.');
-   abort_unless($v['recorded_date']===$old->recorded_date,422,'The original registration date is retained for history.');
+   abort_unless(Ledger::dateOverride($r)||$v['recorded_date']===$old->recorded_date,422,'The original registration date is retained for history.');
    $this->unwindCheque($r,$old,now()->toDateString(),$v['reason']);
    $invoice=DB::table('accounting_invoices')->where('company_id',$company)->where('id',$v['invoice_id'])->where('status','posted')->first();abort_unless($invoice,422,'Choose a posted invoice in this company.');History::assertLive('invoice',$company,$invoice->id);
    $book=Ledger::book($company);abort_unless(($invoice->currency??$book->currency)===$book->currency,422,'Choose a base-currency invoice.');
    $bank=TradeDocuments::account($company,$v['bank_account_id'],['Bank'],['Asset']);abort_if($bank->currency&&$bank->currency!==$book->currency,422,'Choose a base-currency bank account.');
-   abort_if($v['cheque_date']<$v['recorded_date']||$v['recorded_date']<$invoice->posting_date,422,'Cheque dates cannot precede registration or the invoice.');
+   abort_if(!Ledger::dateOverride($r) && ($v['cheque_date']<$v['recorded_date']||$v['recorded_date']<$invoice->posting_date),422,'Cheque dates cannot precede registration or the invoice.');
    $paid=(int)DB::table('accounting_payments')->where('invoice_id',$invoice->id)->where('status','posted')->sum('amount_minor');
    $reserved=(int)DB::table('accounting_cheques')->where('invoice_id',$invoice->id)->where('id','<>',$id)->whereIn('status',['pending','deposited','clearing'])->sum('amount_minor');$amount=Ledger::minor($v['amount']);
    abort_unless($amount>0&&$amount<=$invoice->total_minor-$paid-$reserved,422,'Cheque exceeds the unreserved invoice outstanding.');
    $direction=$invoice->kind==='sale'?'received':'issued';
    abort_if(DB::table('accounting_cheques')->where(['company_id'=>$company,'direction'=>$direction,'drawee_bank'=>trim($v['drawee_bank']),'cheque_number'=>trim($v['cheque_number'])])->where('id','<>',$id)->exists(),422,'This cheque number already exists for that bank.');
    History::record($r,$company,'cheque',$old,'edit',$v['reason']);
-   DB::table('accounting_cheques')->where('id',$id)->update(['invoice_id'=>$invoice->id,'party_id'=>$invoice->party_id,'bank_account_id'=>$bank->id,'cheque_number'=>trim($v['cheque_number']),'drawee_bank'=>trim($v['drawee_bank']),'cheque_date'=>$v['cheque_date'],'amount_minor'=>$amount,'notes'=>$v['notes']??null,'direction'=>$direction,'status'=>'pending','cleared_date'=>null,'payment_key'=>(string)Str::uuid(),'version'=>$old->version+1,'updated_at'=>now()]);
+   DB::table('accounting_cheques')->where('id',$id)->update(['invoice_id'=>$invoice->id,'party_id'=>$invoice->party_id,'bank_account_id'=>$bank->id,'cheque_number'=>trim($v['cheque_number']),'drawee_bank'=>trim($v['drawee_bank']),'cheque_date'=>$v['cheque_date'],'recorded_date'=>$v['recorded_date'],'amount_minor'=>$amount,'notes'=>$v['notes']??null,'direction'=>$direction,'status'=>'pending','cleared_date'=>null,'payment_key'=>(string)Str::uuid(),'version'=>$old->version+1,'updated_at'=>now()]);
    $this->chequeEvent($r,$id,'admin_edited',now()->toDateString(),$v['reason']);
    return ['message'=>'Cheque corrected. Previous cleared amounts were reversed; the corrected cheque is pending clearance.'];
   });
@@ -133,7 +133,7 @@ class AdminExtendedRecordController
  }
  private function chequeEvent(Request $r,int $id,string $action,string $date,string $reason):void{DB::table('accounting_cheque_events')->insert(['cheque_id'=>$id,'action'=>$action,'event_date'=>$date,'note'=>$reason,'actor_id'=>$r->user()?->id,'created_at'=>now()]);}
  private function unwindCheque(Request $r,object $c,string $date,string $reason):void{
-  abort_if($date<$c->recorded_date,422,'Correction date cannot precede registration.');
+  abort_if(!Ledger::dateOverride($r) && ($date<$c->recorded_date),422,'Correction date cannot precede registration.');
   $payment=DB::table('accounting_payments')->where('company_id',$c->company_id)->where('request_key',$c->payment_key)->where('status','posted')->first();
   if($payment){$journal=DB::table('accounting_journals')->where('company_id',$c->company_id)->where('id',$payment->journal_id)->first();Ledger::reverse($r,$c->company_id,$journal->id,['version'=>$journal->version,'posting_date'=>$date,'reason'=>$reason]);DB::table('accounting_payments')->where('id',$payment->id)->update(['status'=>'reversed','version'=>$payment->version+1,'updated_at'=>now()]);}
   $pending=DB::table('accounting_payment_requests')->where('company_id',$c->company_id)->where('request_key',$c->payment_key)->where('status','draft')->first();

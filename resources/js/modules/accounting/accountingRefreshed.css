@@ -1,0 +1,211 @@
+/* Reversible presentation layer. Never changes financial data, permissions or sidebar structure. */
+.ac-design-choice{display:flex;flex-direction:column;gap:5px;flex:none;font-size:10px;color:var(--muted)}.ac-workspace .ac-design-choice select{width:118px;padding:7px 10px;font-size:11px;height:34px;background:var(--rail)}
+html[data-accounting-design="refreshed"] .ac-workspace{--ac-ui-tint:color-mix(in srgb,var(--ac-accent) 7%,var(--rail));--ac-ui-shadow:0 2px 10px #00000005;max-width:1800px;padding-top:24px}
+html[data-accounting-design="refreshed"] .ac-heading{padding-bottom:18px;margin-bottom:22px;gap:18px}html[data-accounting-design="refreshed"] .ac-heading h1{font-size:25px;letter-spacing:-.7px;margin:5px 0 7px}html[data-accounting-design="refreshed"] .ac-heading>div>p.muted{font-size:12px;color:var(--muted)}html[data-accounting-design="refreshed"] .ac-heading-tools{flex-wrap:wrap;justify-content:flex-end;gap:10px}
+html[data-accounting-design="refreshed"] .ac-active-company{padding:9px 12px;border-radius:10px;background:color-mix(in srgb,var(--ac-accent) 6%,var(--rail));border-color:color-mix(in srgb,var(--ac-accent) 32%,var(--line))}html[data-accounting-design="refreshed"] .ac-active-company strong{font-size:13px}html[data-accounting-design="refreshed"] .ac-active-company-icon{width:31px;height:31px;border-radius:8px}
+html[data-accounting-design="refreshed"] .ac-main{font-size:13px;line-height:1.5}html[data-accounting-design="refreshed"] .ac-section-heading{margin-bottom:18px;align-items:center;gap:18px}html[data-accounting-design="refreshed"] .ac-section-heading h2{font-size:21px;letter-spacing:-.5px;margin-bottom:5px}html[data-accounting-design="refreshed"] .ac-section-heading p{font-size:12px;line-height:1.6;max-width:680px}html[data-accounting-design="refreshed"] .ac-main .eyebrow{font-size:9px;letter-spacing:.1em}
+html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-company-dialog) .button{min-height:34px;padding:8px 12px;border-radius:7px;font-size:11px;font-weight:550;transition:background-color .16s,border-color .16s,box-shadow .16s,transform .16s}
+html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-refreshed-dialog) .button:hover:not(:disabled){border-color:color-mix(in srgb,var(--ac-accent) 45%,var(--line));box-shadow:0 2px 6px #00000008;transform:translateY(-1px)}
+html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-refreshed-dialog) .primary{background:var(--ac-accent,#7665ed);border-color:var(--ac-accent,#7665ed);box-shadow:0 3px 9px #7665ed18;color:#fff}
+html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-refreshed-dialog) .primary:hover:not(:disabled){background:color-mix(in srgb,var(--ac-accent,#7665ed) 90%,#252045);color:#fff}
+html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-refreshed-dialog) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea){border-radius:7px;border-color:var(--line);background:var(--bg);font-size:12px;line-height:1.45;padding:9px 11px;box-shadow:0 1px 2px #00000003;transition:border-color .16s,box-shadow .16s,background-color .16s}
+html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-refreshed-dialog) :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),select):not([type=file]){min-height:36px}
+html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-refreshed-dialog) :is(input,select,textarea):focus{outline:none;border-color:var(--ac-accent);box-shadow:0 0 0 3px #7665ed17}
+html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-refreshed-dialog) :is(input,textarea)::placeholder{color:var(--muted);opacity:.7;font-size:11px}
+html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-refreshed-dialog) textarea{min-height:74px;resize:vertical}
+html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-refreshed-dialog) label{font-size:11px;font-weight:500;color:var(--text);line-height:1.5}
+html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-refreshed-dialog) label>small{font-size:10px;font-weight:400;color:var(--muted);line-height:1.6;margin-top:5px}
+html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-refreshed-dialog) input:is([type=checkbox],[type=radio]){accent-color:var(--ac-accent);width:15px;height:15px;flex:none;vertical-align:middle}
+html[data-accounting-design="refreshed"] .ac-select>button{min-height:36px;border-radius:7px;font-size:12px;padding:9px 11px;transition:border-color .16s,box-shadow .16s}
+html[data-accounting-design="refreshed"] .ac-select>button:focus-visible{outline:2px solid var(--ac-accent);outline-offset:2px}
+html[data-accounting-design="refreshed"] .ac-document{border-radius:12px;border:1px solid var(--line);box-shadow:0 3px 16px #00000005;animation:ac-ui-enter .2s ease-out}
+html[data-accounting-design="refreshed"] .ac-document-heading{padding:17px 22px;background:color-mix(in srgb,var(--ac-accent) 3%,var(--rail));border-bottom:1px solid var(--line)}html[data-accounting-design="refreshed"] .ac-document-heading .eyebrow{font-size:9px;letter-spacing:.1em;color:var(--muted)}html[data-accounting-design="refreshed"] .ac-document-heading h2{font-size:21px;margin:5px 0 0;letter-spacing:-.4px}
+html[data-accounting-design="refreshed"] .ac-document-body{padding:20px 22px}html[data-accounting-design="refreshed"] .ac-document .ac-form-grid{gap:16px 20px;margin-bottom:18px}
+html[data-accounting-design="refreshed"] .ac-document .ac-journal-fields{border:0;padding:0;margin:0;min-width:0}
+html[data-accounting-design="refreshed"] .ac-document .ac-form-grid>label{display:block;min-width:0}
+html[data-accounting-design="refreshed"] .ac-document .ac-form-grid>label>:is(input,textarea,.ac-select,.ac-date-field){margin-top:5px}
+html[data-accounting-design="refreshed"] .ac-document .ac-form-actions{margin-top:18px;padding-top:14px;gap:8px;border-top:1px solid var(--line);background:var(--rail);min-height:0}
+html[data-accounting-design="refreshed"] .ac-document .ac-journal-totals{padding:14px 16px;margin-top:16px;border-radius:8px;background:color-mix(in srgb,var(--ac-accent) 4%,var(--bg));border-color:var(--line);gap:10px 20px;font-size:12px}
+html[data-accounting-design="refreshed"] .ac-document .ac-help{font-size:11px;line-height:1.6;padding:10px 12px;margin:0 0 12px;border-radius:7px;background:color-mix(in srgb,var(--ac-accent) 4%,var(--bg));border:1px solid var(--line);border-left:3px solid color-mix(in srgb,var(--ac-accent) 50%,var(--line))}
+html[data-accounting-design="refreshed"] .ac-help-disclosure{font-size:11px;color:var(--muted);line-height:1.7;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:10px 12px;margin:0 0 14px}
+html[data-accounting-design="refreshed"] .ac-help-disclosure summary{cursor:pointer;font-weight:550;color:var(--text);font-size:11px;user-select:none}html[data-accounting-design="refreshed"] .ac-help-disclosure>div{padding-top:8px;max-width:850px}
+html[data-accounting-design="refreshed"] .ac-filters{padding:12px 14px!important;border-radius:10px;background:var(--rail);gap:10px!important;margin-bottom:16px;box-shadow:0 1px 3px #00000003}
+html[data-accounting-design="refreshed"] .ac-filters label{color:var(--muted);font-size:10px}html[data-accounting-design="refreshed"] .ac-filters .button{align-self:end}
+html[data-accounting-design="refreshed"] .ac-table-wrap{border-radius:10px;border:1px solid var(--line);box-shadow:var(--ac-ui-shadow)}
+html[data-accounting-design="refreshed"] .ac-finance-table{border-collapse:collapse;width:100%}
+html[data-accounting-design="refreshed"] .ac-finance-table th{font-size:9px;letter-spacing:.06em;font-weight:600;color:var(--muted);padding:10px 12px;background:color-mix(in srgb,var(--ac-accent) 3%,var(--rail));border-bottom:1px solid var(--line)}
+html[data-accounting-design="refreshed"] .ac-finance-table td{font-size:12px;padding:10px 12px;border-bottom:1px solid color-mix(in srgb,var(--line) 65%,transparent);vertical-align:middle}
+html[data-accounting-design="refreshed"] .ac-finance-table td small{font-size:10px;line-height:1.6;color:var(--muted)}html[data-accounting-design="refreshed"] .ac-finance-table tbody tr{transition:background-color .14s}html[data-accounting-design="refreshed"] .ac-finance-table tbody tr:hover{background:color-mix(in srgb,var(--ac-accent) 4%,transparent)}
+html[data-accounting-design="refreshed"] .ac-finance-table .button{min-height:28px;font-size:10px;padding:5px 8px}html[data-accounting-design="refreshed"] .ac-finance-table :is(input,select){font-size:12px;padding:7px 9px;min-height:32px}
+html[data-accounting-design="refreshed"] .ac-badge{font-size:10px;padding:4px 8px;border-radius:6px;font-weight:550;line-height:1.3;letter-spacing:.01em}
+html[data-accounting-design="refreshed"] .ac-pagination{font-size:11px;padding:12px 0;gap:8px;color:var(--muted)}html[data-accounting-design="refreshed"] .ac-pagination .button{min-height:30px;padding:6px 10px;font-size:10px}
+html[data-accounting-design="refreshed"] :is(.ac-books-panel,.ac-approval-panel){border-radius:11px;box-shadow:var(--ac-ui-shadow);padding:18px!important;margin-bottom:16px}
+html[data-accounting-design="refreshed"] :is(.ac-books-panel,.ac-approval-panel) h3{font-size:15px;letter-spacing:-.2px;margin:0 0 10px}html[data-accounting-design="refreshed"] :is(.ac-books-panel,.ac-approval-panel) .muted{font-size:11px;line-height:1.6}
+html[data-accounting-design="refreshed"] .ac-currency-fields{padding:14px 16px;border-radius:9px;margin-bottom:16px}
+html[data-accounting-design="refreshed"] .ac-stats{gap:10px;margin-bottom:16px}html[data-accounting-design="refreshed"] .ac-stats article{padding:14px 16px!important;border-radius:10px;box-shadow:var(--ac-ui-shadow)}html[data-accounting-design="refreshed"] .ac-stats strong{font-size:22px!important;margin-top:8px}html[data-accounting-design="refreshed"] .ac-stats small{font-size:10px}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpis{gap:10px}html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button{position:relative;overflow:hidden;border-radius:11px;box-shadow:var(--ac-ui-shadow);padding:14px 16px;transition:transform .16s,box-shadow .16s,border-color .16s}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button:hover{transform:translateY(-2px);box-shadow:0 5px 16px #00000009;border-color:color-mix(in srgb,var(--ac-accent) 35%,var(--line))}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button>strong{font-size:23px;margin:11px 0 7px;letter-spacing:-.6px}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpi-top svg{width:17px;height:17px;padding:7px;border-radius:8px;box-sizing:content-box;background:#7665ed13}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button:nth-child(2) svg{color:#258673;background:#25867313}html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button:nth-child(3) svg{color:#b47c32;background:#b47c3213}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpis small{font-size:10px;line-height:1.5}html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button:first-child{border-top-width:1px;box-shadow:inset 0 2px var(--ac-accent),var(--ac-ui-shadow)}
+html[data-accounting-design="refreshed"] .ac-overview-stats>button{border-radius:10px;box-shadow:var(--ac-ui-shadow);transition:transform .16s,border-color .16s}html[data-accounting-design="refreshed"] .ac-overview-stats>button:hover{transform:translateY(-1px)}
+html[data-accounting-design="refreshed"] .ac-dashboard-period{background:var(--rail);padding:12px 14px;border-radius:10px;box-shadow:var(--ac-ui-shadow)}html[data-accounting-design="refreshed"] .ac-dashboard-period>div small{font-size:10px}
+html[data-accounting-design="refreshed"] :is(.ac-dashboard-statement,.ac-dashboard-bank,.ac-pdc-alerts,.ac-forecast,.ac-income-expense-chart){border-radius:12px;box-shadow:var(--ac-ui-shadow)}
+html[data-accounting-design="refreshed"] .ac-empty{border:1px dashed color-mix(in srgb,var(--ac-accent) 25%,var(--line));padding:32px 24px;background:color-mix(in srgb,var(--ac-accent) 2%,var(--rail));border-radius:12px}
+html[data-accounting-design="refreshed"] .ac-empty h3{font-size:18px;margin:10px 0}html[data-accounting-design="refreshed"] .ac-empty p{font-size:12px;line-height:1.7}
+html[data-accounting-design="refreshed"] .ac-role-grid{gap:14px}html[data-accounting-design="refreshed"] .ac-role-grid .ac-books-panel{position:relative;transition:transform .16s,border-color .16s}html[data-accounting-design="refreshed"] .ac-role-grid .ac-books-panel:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--ac-accent) 35%,var(--line))}
+html[data-accounting-design="refreshed"] .ac-permission-groups>section{border:1px solid var(--line);border-radius:9px;padding:13px;background:var(--bg)}html[data-accounting-design="refreshed"] .ac-permission-groups>section>header{padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--line)}html[data-accounting-design="refreshed"] .ac-permission-groups label{padding:8px;font-size:11px;border-radius:6px}
+html[data-accounting-design="refreshed"] .ac-detail{border-radius:12px;padding:18px;box-shadow:var(--ac-ui-shadow)}html[data-accounting-design="refreshed"] .ac-detail h3{font-size:20px}html[data-accounting-design="refreshed"] .ac-detail dl>div{padding:10px 0;font-size:11px}
+html[data-accounting-design="refreshed"] .ac-tree-row{min-height:43px;border-radius:7px;transition:background-color .15s}html[data-accounting-design="refreshed"] .ac-tree-row:hover{background:color-mix(in srgb,var(--ac-accent) 5%,transparent)}
+html[data-accounting-design="refreshed"] .ac-statement{border-radius:10px;box-shadow:var(--ac-ui-shadow)}html[data-accounting-design="refreshed"] .ac-statement h2{font-size:22px}
+html[data-accounting-design="refreshed"] dialog:is(.ac-dialog,.ac-company-dialog,.ac-refreshed-dialog)[open]{border-radius:13px;border:1px solid var(--line);box-shadow:0 18px 70px #0003;animation:ac-ui-dialog .19s ease-out}
+html[data-accounting-design="refreshed"] dialog:is(.ac-dialog,.ac-company-dialog,.ac-refreshed-dialog)::backdrop{background:#10132366;backdrop-filter:blur(3px)}
+html[data-accounting-design="refreshed"] dialog:is(.ac-dialog,.ac-company-dialog,.ac-refreshed-dialog)>header{padding:17px 22px;background:color-mix(in srgb,var(--ac-accent) 3%,var(--rail));border-bottom:1px solid var(--line)}
+html[data-accounting-design="refreshed"] dialog:is(.ac-dialog,.ac-company-dialog,.ac-refreshed-dialog)>header h2{font-size:20px;letter-spacing:-.4px;margin:0}html[data-accounting-design="refreshed"] dialog:is(.ac-dialog,.ac-company-dialog,.ac-refreshed-dialog) .admin-dialog-content{padding:20px 22px}
+html[data-accounting-design="refreshed"] .ac-main>section{animation:ac-ui-enter .19s ease-out}
+@keyframes ac-ui-enter{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@keyframes ac-ui-dialog{from{opacity:0;transform:translateY(7px) scale(.995)}to{opacity:1;transform:none}}
+@media(max-width:850px){html[data-accounting-design="refreshed"] .ac-heading-tools{justify-content:flex-start}html[data-accounting-design="refreshed"] .ac-document-body{padding:16px}html[data-accounting-design="refreshed"] .ac-document-heading{padding:15px 16px}html[data-accounting-design="refreshed"] .ac-document .ac-form-grid{gap:14px}html[data-accounting-design="refreshed"] dialog:is(.ac-dialog,.ac-company-dialog,.ac-refreshed-dialog) .admin-dialog-content{padding:16px}html[data-accounting-design="refreshed"] .ac-design-choice{flex:none}}
+@media(max-width:550px){html[data-accounting-design="refreshed"] .ac-workspace{padding:18px 14px 36px}html[data-accounting-design="refreshed"] .ac-heading h1{font-size:24px}html[data-accounting-design="refreshed"] .ac-section-heading{align-items:start;gap:12px}html[data-accounting-design="refreshed"] .ac-document-heading h2{font-size:19px}html[data-accounting-design="refreshed"] .ac-document-heading .button{padding:7px 9px;font-size:10px}html[data-accounting-design="refreshed"] .ac-document .ac-form-actions{flex-wrap:wrap;justify-content:flex-end}html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button{padding:12px}html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button>strong{font-size:21px}html[data-accounting-design="refreshed"] .ac-design-choice select{width:110px}}
+@media(prefers-reduced-motion:reduce){html[data-accounting-design="refreshed"] .ac-main>section,html[data-accounting-design="refreshed"] .ac-document,html[data-accounting-design="refreshed"] dialog:is(.ac-dialog,.ac-company-dialog,.ac-refreshed-dialog)[open]{animation:none}html[data-accounting-design="refreshed"] :is(.ac-workspace,.ac-dialog,.ac-refreshed-dialog) :is(.button,input,textarea,select),html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button,html[data-accounting-design="refreshed"] .ac-overview-stats>button,html[data-accounting-design="refreshed"] .ac-tree-row,html[data-accounting-design="refreshed"] .ac-role-grid .ac-books-panel{transition:none}html[data-accounting-design="refreshed"] :is(.button,.ac-dashboard-kpis>button,.ac-overview-stats>button,.ac-role-grid .ac-books-panel):hover{transform:none}}
+@media print{.ac-design-choice{display:none}html[data-accounting-design="refreshed"] .ac-main>section,html[data-accounting-design="refreshed"] .ac-document{animation:none;box-shadow:none}}
+
+html[data-accounting-design="refreshed"] .ac-document-title{display:flex;align-items:center;gap:13px;min-width:0}
+html[data-accounting-design="refreshed"] .ac-document-mark{display:grid;place-items:center;width:42px;height:42px;border-radius:11px;background:#7665ed16;color:var(--ac-accent,#7665ed);flex:none}
+html[data-accounting-design="refreshed"] .ac-document-mark svg{width:23px;height:23px}
+html[data-accounting-design="refreshed"] .ac-document .ac-form-grid{padding:16px;border:1px solid var(--line);border-radius:9px;background:color-mix(in srgb,var(--text) 1.5%,var(--rail))}
+html[data-accounting-design="refreshed"] .ac-document .ac-form-grid>label:has(>textarea){grid-column:1/-1}
+html[data-accounting-design="refreshed"] .ac-document .ac-form-grid>label{color:var(--muted);font-size:11px}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button{background:linear-gradient(135deg,var(--rail),color-mix(in srgb,var(--ac-accent) 4%,var(--rail)))}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button:nth-child(2){background:linear-gradient(135deg,var(--rail),color-mix(in srgb,#258673 4%,var(--rail)))}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button:nth-child(3){background:linear-gradient(135deg,var(--rail),color-mix(in srgb,#b47c32 4%,var(--rail)))}
+@media(max-width:550px){html[data-accounting-design="refreshed"] .ac-document .ac-form-grid{padding:13px}html[data-accounting-design="refreshed"] .ac-document-mark{width:34px;height:34px;border-radius:8px}html[data-accounting-design="refreshed"] .ac-document-title{gap:10px}}
+
+html[data-accounting-design="refreshed"] dialog.ac-contact-dialog{width:min(740px,calc(100vw - 32px));max-width:calc(100vw - 32px)}
+html[data-accounting-design="refreshed"] .ac-contact-dialog .ac-form-grid{gap:16px 20px}
+html[data-accounting-design="refreshed"] .ac-contact-dialog .ac-form-grid>label:has(>textarea){grid-column:1/-1}
+html[data-accounting-design="refreshed"] .ac-contact-dialog .ac-check{display:flex;align-items:center;gap:8px}
+html[data-accounting-design="refreshed"] .ac-select-panel{border-radius:9px;box-shadow:0 10px 30px #0002;padding:7px}
+html[data-accounting-design="refreshed"] .ac-select-panel [role=option]{font-size:11px;padding:9px 10px;border-radius:6px}
+
+html[data-accounting-design="refreshed"] dialog.ac-refreshed-dialog.ac-ui-leaving[open],html[data-accounting-design="refreshed"] .ac-document.ac-ui-leaving{animation:ac-ui-leave .13s ease-in forwards;pointer-events:none}
+@keyframes ac-ui-leave{to{opacity:0;transform:translateY(4px)}}
+
+/* Dense workspace: primary figures, compact actions, supporting details on demand. */
+html[data-accounting-design="refreshed"] .ac-heading>div>p.muted,
+html[data-accounting-design="refreshed"] .ac-section-heading>div>p.muted,
+html[data-accounting-design="refreshed"] .ar-heading>div>p.muted,
+html[data-accounting-design="refreshed"] .ac-dashboard-period>div small,
+html[data-accounting-design="refreshed"] .ac-dashboard-pdc .ac-section-heading p,
+html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button>small:last-child,
+html[data-accounting-design="refreshed"] .ar-summary article>small{display:none}
+html[data-accounting-design="refreshed"] :is(.ac-stats,.ar-summary){display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin:12px 0}
+html[data-accounting-design="refreshed"] :is(.ac-stats,.ar-summary)>:is(article,button){min-height:0;padding:12px 14px;border:1px solid var(--line);border-radius:9px;background:var(--rail);box-shadow:none}
+html[data-accounting-design="refreshed"] :is(.ac-stats,.ar-summary)>:is(article,button)>:is(small,span){font-size:11px;line-height:1.4;color:var(--muted)}
+html[data-accounting-design="refreshed"] :is(.ac-stats,.ar-summary)>:is(article,button)>strong{display:block;font-size:20px;line-height:1.25;margin:6px 0 0;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+html[data-accounting-design="refreshed"] :is(.ac-stats,.ar-summary)>article[role=button]{cursor:pointer;position:relative;transition:border-color .15s,background .15s; padding-right:28px}
+html[data-accounting-design="refreshed"] :is(.ac-stats,.ar-summary)>article[role=button]::after{content:'\2197';position:absolute;right:10px;top:10px;color:var(--ac-accent);font-size:13px}
+html[data-accounting-design="refreshed"] :is(.ac-stats,.ar-summary)>article[role=button]:hover{border-color:var(--ac-accent);background:color-mix(in srgb,var(--ac-accent) 5%,var(--rail))}
+html[data-accounting-design="refreshed"] :is(.ac-stats,.ar-summary)>article[role=button]:focus-visible,
+html[data-accounting-design="refreshed"] :is(.ac-table-wrap,.ac-statement):focus{outline:2px solid var(--ac-accent);outline-offset:3px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-kpis{gap:8px;margin-bottom:12px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-kpis>button{padding:11px 13px;min-height:86px;border-radius:9px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-kpis>button>strong{font-size:22px;margin:6px 0 0;line-height:1.2}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpi-top svg{padding:5px;width:15px;height:15px;border-radius:7px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-overview-stats>button{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px 10px;padding:11px 13px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-overview-stats>button>strong{grid-column:2;grid-row:1/3;font-size:24px;margin:0}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-overview-stats>button>span{font-size:11px;margin:0}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-pdc{margin-bottom:12px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-pdc .ac-section-heading{margin:0 0 6px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard :is(.ac-dashboard-statement,.ac-dashboard-bank,.ac-pdc-alerts){padding:14px;border-radius:10px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-cash-totals>.ac-cash-drilldown{padding:9px 11px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-cash-totals strong{font-size:18px;margin-top:3px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard h3{font-size:14px;margin:3px 0 5px}
+html[data-accounting-design="refreshed"] .ac-statement-note,
+html[data-accounting-design="refreshed"] .ac-liquidity-note{font-size:10px;line-height:1.4}
+html[data-accounting-design="refreshed"] .ar-statement-heading{padding:12px 16px}
+html[data-accounting-design="refreshed"] .ar-statement-heading h3{font-size:17px;margin:4px 0}
+html[data-accounting-design="refreshed"] .ar-note{font-size:10px;padding:8px 14px;margin:0}
+html[data-accounting-design="refreshed"] .ar-table td{padding:10px 12px;font-size:12px}
+@media(max-width:600px){html[data-accounting-design="refreshed"] :is(.ac-stats,.ar-summary){grid-template-columns:repeat(2,minmax(0,1fr))}html[data-accounting-design="refreshed"] :is(.ac-stats,.ar-summary)>:is(article,button)>strong{font-size:17px}}
+
+/* Overview composition: consistent panels and intentional visual hierarchy. */
+.ac-metric-link{display:none}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard{--ac-panel-radius:12px;--ac-panel-gap:14px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard>.ac-section-heading{margin-bottom:14px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard>.ac-section-heading h2{font-size:23px;font-weight:650;letter-spacing:-.6px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-period{display:flex;justify-content:flex-end;align-items:center;gap:10px;padding:10px 12px;margin-bottom:16px;background:var(--rail);border-radius:10px}
+html[data-accounting-design="refreshed"] .ac-dashboard-period>div{margin-right:auto;align-self:center}
+html[data-accounting-design="refreshed"] .ac-dashboard-period>div strong{font-size:12px;color:var(--muted)}
+html[data-accounting-design="refreshed"] .ac-dashboard-period label{display:flex;align-items:center;gap:8px;min-width:0;font-size:11px;color:var(--muted)}
+html[data-accounting-design="refreshed"] .ac-dashboard-period .ac-date-control{width:145px;margin:0}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-kpis{gap:12px;margin:0 0 18px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-kpis>button{position:relative;display:flex;flex-direction:column;justify-content:center;padding:15px 16px;min-height:104px;border-radius:12px;background:var(--rail);box-shadow:0 3px 10px #00000004;overflow:hidden;transition:transform .18s,border-color .18s,box-shadow .18s}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-kpis>button::before{content:'';position:absolute;left:0;top:17px;bottom:17px;width:3px;background:var(--ac-accent);border-radius:0 3px 3px 0;opacity:.7}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-kpis>button:first-child{box-shadow:none;border-top-width:1px;background:linear-gradient(120deg,color-mix(in srgb,var(--ac-accent) 9%,var(--rail)),var(--rail))}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-kpis>button:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--ac-accent) 55%,var(--line));box-shadow:0 6px 16px #0000000a}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpi-top{width:100%;gap:8px}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpi-top small{font-size:11px;font-weight:500;line-height:1.4;color:var(--muted)}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpi-top svg{width:17px;height:17px;padding:7px;background:color-mix(in srgb,var(--ac-accent) 10%,transparent);color:var(--ac-accent);border-radius:9px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-kpis>button>strong{font-size:24px;letter-spacing:-.6px;line-height:1.2;margin:5px 0 0}
+html[data-accounting-design="refreshed"] .ac-metric-link{display:block;position:absolute;right:14px;bottom:13px;font-size:13px;color:var(--muted);opacity:0;transition:opacity .15s}
+html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button:is(:hover,:focus-visible) .ac-metric-link{opacity:1}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-pdc{margin-bottom:16px}
+html[data-accounting-design="refreshed"] .ac-dashboard-pdc .ac-section-heading{display:none}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-overview-stats{gap:12px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-overview-stats>button{border-radius:10px;position:relative;padding:12px 15px;min-height:70px;background:color-mix(in srgb,var(--ac-accent) 2%,var(--rail));box-shadow:none}
+html[data-accounting-design="refreshed"] .ac-overview-stats>button::before{content:'';position:absolute;left:0;top:15px;bottom:15px;width:3px;border-radius:0 3px 3px 0;background:var(--ac-accent);opacity:.6}
+html[data-accounting-design="refreshed"] .ac-overview-stats>button:nth-child(3)::before{background:#cf625b}
+html[data-accounting-design="refreshed"] .ac-overview-stats>button:nth-child(4)::before{background:#399484}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-grid{gap:var(--ac-panel-gap);grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);align-items:start;margin:0 0 14px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard :is(.ac-dashboard-statement,.ac-dashboard-bank,.ac-pdc-alerts){padding:16px 18px;border-radius:var(--ac-panel-radius);box-shadow:0 2px 8px #00000003}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard :is(.ac-dashboard-statement,.ac-dashboard-bank,.ac-pdc-alerts)>header{padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:12px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard h3{font-size:15px;font-weight:650;letter-spacing:-.2px;margin:4px 0 6px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .eyebrow{font-size:9px;color:var(--ac-accent);letter-spacing:.09em}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-cash-opening{padding:4px 0 10px;font-size:12px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-cash-totals{gap:8px;margin:8px 0}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-cash-totals>.ac-cash-drilldown{border-radius:8px;padding:10px 12px;background:var(--bg);transition:border-color .15s,background .15s}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-cash-totals:first-of-type>.ac-cash-drilldown{background:color-mix(in srgb,var(--ac-accent) 3%,var(--bg))}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-cash-totals>.ac-cash-drilldown:hover{background:color-mix(in srgb,var(--ac-accent) 6%,var(--bg))}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-cash-activities>div{padding:7px 0;font-size:11px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-cash-closing{border-top:1px solid var(--line);background:color-mix(in srgb,var(--ac-accent) 5%,var(--rail));padding:11px 12px;border-radius:8px;font-size:14px;margin-top:9px}
+html[data-accounting-design="refreshed"] .ac-dashboard-side{gap:14px}
+html[data-accounting-design="refreshed"] .ac-liquidity-accounts{max-height:210px;margin:0;scrollbar-width:thin}
+html[data-accounting-design="refreshed"] .ac-liquidity-accounts table td{padding:10px 7px}
+html[data-accounting-design="refreshed"] .ac-pdc-alert-list{max-height:176px;overflow:auto}
+html[data-accounting-design="refreshed"] .ac-pdc-clear{margin:8px 0 0;padding:8px 0;font-size:11px}
+html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-charts{gap:14px;align-items:stretch;margin-top:14px}
+html[data-accounting-design="refreshed"] .ac-dashboard-charts>:is(.ac-forecast,.ac-income-expense-chart){padding:16px 18px;border-radius:12px;min-height:0}
+html[data-accounting-design="refreshed"] .ac-dashboard-charts :is(.ac-forecast-chart,.ac-ie-column-chart svg){height:205px;max-height:205px}
+html[data-accounting-design="refreshed"] .ac-dashboard-charts .ac-forecast-plot{min-height:205px;flex:1}
+html[data-accounting-design="refreshed"] .ac-dashboard-charts .ac-forecast-summary{margin:12px 0 8px;gap:10px}
+html[data-accounting-design="refreshed"] .ac-dashboard-charts :is(.ac-ie-note,.ac-forecast-flat-note){display:none}
+html[data-accounting-design="refreshed"] .ac-dashboard-charts .ac-ie-result{padding-top:10px}
+html[data-accounting-design="refreshed"] .ac-dashboard-charts .ac-ie-result strong{font-size:17px}
+@media(max-width:1100px){html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-grid{grid-template-columns:1fr}html[data-accounting-design="refreshed"] .ac-dashboard-period>div{display:none}}
+@media(max-width:650px){html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-period{justify-content:flex-start;flex-wrap:wrap}html[data-accounting-design="refreshed"] .ac-dashboard-period label{flex:1;min-width:0;display:block}html[data-accounting-design="refreshed"] .ac-dashboard-period .ac-date-control{width:100%}html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-kpis>button{min-height:96px;padding:12px}html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-kpis>button>strong{font-size:21px}html[data-accounting-design="refreshed"] .ac-dashboard-kpi-top svg{width:14px;height:14px;padding:5px}html[data-accounting-design="refreshed"] .ac-financial-dashboard :is(.ac-dashboard-statement,.ac-dashboard-bank,.ac-pdc-alerts){padding:14px}}
+@media(prefers-reduced-motion:reduce){html[data-accounting-design="refreshed"] .ac-financial-dashboard .ac-dashboard-kpis>button:hover{transform:none}html[data-accounting-design="refreshed"] .ac-metric-link{transition:none}}
+
+html[data-accounting-design="refreshed"] .ac-dashboard-kpis>button>small{display:none}
+html[data-accounting-design="refreshed"] .ac-dashboard-charts :is(.ac-forecast-chart,.ac-ie-column-chart svg){height:180px;max-height:180px}
+html[data-accounting-design="refreshed"] .ac-dashboard-charts .ac-forecast-plot{min-height:180px}
+html[data-accounting-design="refreshed"] .ac-dashboard-charts .ac-ie-column-chart{padding:8px 0}
+@media(min-width:1101px){html[data-accounting-design="refreshed"] .ac-dashboard-charts .ac-forecast-summary{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}html[data-accounting-design="refreshed"] .ac-dashboard-charts .ac-forecast-summary strong{font-size:13px}html[data-accounting-design="refreshed"] .ac-dashboard-charts .ac-forecast-summary small{font-size:10px}}
+
+/* The cheque register shares the compact PDC metrics with the overview. */
+html[data-accounting-design="refreshed"] .ac-main .ac-stats.ac-overview-stats{gap:10px;margin:12px 0}
+html[data-accounting-design="refreshed"] .ac-main .ac-stats.ac-overview-stats>button{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto;align-items:center;gap:5px 12px;padding:11px 14px;min-height:68px;height:auto;text-align:left;border-radius:10px}
+html[data-accounting-design="refreshed"] .ac-main .ac-stats.ac-overview-stats>button>small{grid-column:1;grid-row:1;display:block;font-size:11px;line-height:1.4}
+html[data-accounting-design="refreshed"] .ac-main .ac-stats.ac-overview-stats>button>strong{grid-column:2;grid-row:1/3;display:block;font-size:24px;line-height:1.2;margin:0;align-self:center}
+html[data-accounting-design="refreshed"] .ac-main .ac-stats.ac-overview-stats>button>span{grid-column:1;grid-row:2;display:block;font-size:11px;line-height:1.4;margin:0;color:var(--muted)}
+html[data-accounting-design="refreshed"] .ac-main .ac-stats.ac-overview-stats>button>span>span{display:inline;color:inherit}
+html[data-accounting-design="refreshed"] .ac-main .ac-stats.ac-overview-stats>button>small:nth-of-type(2){display:none}
+
+/* Clearly traceable COA rows and parent/child connectors in both themes. */
+html[data-accounting-design="refreshed"] .ac-tree-panel .ac-tree-row{border-bottom:1px solid color-mix(in srgb,var(--text) 18%,var(--rail));border-radius:0}
+html[data-accounting-design="refreshed"] .ac-tree-panel .ac-tree-row.root{border-top:1px solid color-mix(in srgb,var(--text) 25%,var(--rail));background:var(--bg)}
+html[data-accounting-design="refreshed"] .ac-tree-connectors{--tree-line:color-mix(in srgb,var(--text) 48%,var(--rail))}
+html[data-accounting-design="refreshed"] .ac-tree-row.selected{background:color-mix(in srgb,var(--ac-accent) 12%,var(--rail));box-shadow:inset 3px 0 var(--ac-accent)}
+html[data-accounting-design="refreshed"] .ac-tree-row:is(.selected,:hover) .ac-tree-connectors{--tree-line:var(--ac-accent)}
+html[data-accounting-design="refreshed"] .ac-tree-row:hover{background:color-mix(in srgb,var(--ac-accent) 7%,var(--rail))}

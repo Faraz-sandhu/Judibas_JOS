@@ -30,6 +30,69 @@ class AccountingLedgerTest extends TestCase
         $this->postJson('/accounting/api/books', ['company_id' => $this->company, 'version' => 0, 'currency' => 'PKR', 'approval_required' => false, 'start_date' => now()->subYear()->toDateString()])->assertOk();
     }
 
+
+
+
+    public function test_super_admin_can_post_before_books_start_and_in_locked_period_and_correct_dates():void
+    {
+        DB::table('accounting_books')->where('company_id',$this->company)->update(['locked_through'=>now()->toDateString()]);
+        foreach([now()->subYears(2)->toDateString(),now()->toDateString(),now()->addYear()->toDateString()] as $date){
+            $journal=$this->create($this->body('10.00',['posting_date'=>$date]));
+            $this->assertSame($date,$journal['posting_date']);$this->assertSame('posted',$journal['status']);
+        }
+        $original=$this->create($this->body('25.00'));
+        $target=now()->subYears(2)->toDateString();
+        $replacement=$this->postJson('/accounting/api/admin-records/journal/'.$original['id'],['company_id'=>$this->company,'version'=>$original['version'],'action'=>'edit','reason'=>'Correct the original posting date.','posting_date'=>$target])->assertOk()->json('id');
+        $draft=$this->getJson('/accounting/api/journals?company_id='.$this->company.'&id='.$replacement)->assertOk()->json('journal');
+        $this->postJson('/accounting/api/journals',array_replace($draft,['company_id'=>$this->company,'posting_date'=>$target]))->assertOk()->assertJsonPath('journal.posting_date',$target);
+        $this->assertDatabaseHas('accounting_journals',['reversal_of'=>$original['id'],'posting_date'=>$target]);
+    }
+
+    public function test_non_super_admin_date_policy_cannot_be_overridden_by_request_input():void
+    {
+        $request=\Illuminate\Http\Request::create('/accounting/api/journals','POST',['is_super_admin'=>true,'allow_date_override'=>true]);
+        $request->setLaravelSession(app('session')->driver());$request->session()->put('judibas_admin',false);
+        $request->setUserResolver(fn()=>User::factory()->make(['is_active'=>true,'judibas_administrator'=>true]));
+        $book=(object)['start_date'=>now()->subYear()->toDateString(),'locked_through'=>now()->subDay()->toDateString()];
+        foreach([now()->subYears(2)->toDateString(),now()->subDay()->toDateString(),now()->addDay()->toDateString()] as $date){
+            try{Ledger::checkDate($book,$date,false,$request);$this->fail('Non-super admin date restriction was bypassed.');}
+            catch(\Symfony\Component\HttpKernel\Exception\HttpException $e){$this->assertSame(422,$e->getStatusCode());}
+        }
+    }
+
+    public function test_trial_export_totals_keep_opening_and_closing_when_period_has_no_entries():void
+    {
+        $this->create($this->body('125.00'));
+        $day=now()->addDay()->toDateString();
+        $response=$this->get('/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>'trial','trial_columns'=>'6','from'=>$day,'to'=>$day,'export'=>'csv']))->assertOk();
+        $lines=array_values(array_filter(explode("\n",trim($response->streamedContent()))));
+        $total=str_getcsv(end($lines));
+        $this->assertSame('TOTAL',$total[1]);
+        $this->assertSame(['125.00','125.00','0.00','0.00','125.00','125.00'],array_slice($total,3));
+    }
+
+    public function test_chart_exports_csv_and_portrait_pdf():void
+    {
+        $url='/accounting/api/chart-export?company_id='.$this->company;
+        $csv=$this->get($url.'&export=csv')->assertOk();
+        $this->assertStringContainsString('Cash',$csv->streamedContent());
+        $this->get($url.'&export=pdf')->assertOk()->assertHeader('Content-Type','application/pdf');
+        $this->get($url.'&export=html')->assertStatus(302);
+    }
+
+    public function test_compact_portrait_report_fits_fifty_rows_per_page():void
+    {
+        $rows=collect(range(1,100))->map(fn($i)=>[$i,'01-01-'.str_pad($i,2,'0',STR_PAD_LEFT),'Account '.$i,'01-01','General','Ledger','12345.67','0.00','Active']);
+        $pdf=new \Dompdf\Dompdf();
+        $pdf->loadHtml(view('accounting.report-pdf',[
+            'companyName'=>'Accounting layout fixture','title'=>'Chart of Accounts','headings'=>['No.','Code','Account','Parent','Type','Kind','Balance','Disbursement','Status'],
+            'rows'=>$rows,'currency'=>'PKR','from'=>'2026-12-01','to'=>'2026-12-02','basis'=>null,'trialColumns'=>null,'summary'=>[],'generated'=>'02/12/2026',
+        ])->render());
+        $pdf->setPaper('a4','portrait');$pdf->render();
+        $this->assertSame(2,$pdf->getCanvas()->get_page_count());
+        $this->assertLessThan($pdf->getCanvas()->get_height(),$pdf->getCanvas()->get_width());
+    }
+
     public function test_voucher_payment_methods_round_trip_validate_and_change_proof_fingerprint(): void
     {
         foreach(['cash','cash_deposit','bank_transfer','bank_deposit','cheque','non_cash'] as $method){
@@ -368,8 +431,8 @@ class AccountingLedgerTest extends TestCase
         $this->withSession(['judibas_admin' => true]);
         $this->getJson($url.'?company_id='.$foreign)->assertNotFound();
         DB::table('accounting_books')->where('company_id', $this->company)->update(['locked_through' => now()->toDateString()]);
-        $this->getJson($url.'?company_id='.$this->company)->assertOk()->assertJsonPath('can_resolve', false)->assertJsonPath('period_locked', true);
-        $this->postJson($url, $this->cashReviewBody(['version' => 1]))->assertUnprocessable();
+        $this->getJson($url.'?company_id='.$this->company)->assertOk()->assertJsonPath('can_resolve', true)->assertJsonPath('period_locked', false);
+        $this->postJson($url, $this->cashReviewBody(['version' => 1]))->assertOk();
     }
 
     public function test_cash_basis_review_reversals_offset_allocations_on_their_own_dates(): void
@@ -658,13 +721,13 @@ class AccountingLedgerTest extends TestCase
         }
     }
 
-    public function test_only_super_admin_can_save_future_dated_vouchers_and_early_posting_is_blocked():void
+    public function test_only_super_admin_can_save_and_post_future_dated_vouchers():void
     {
         $future=$this->body('100.00',['posting_date'=>now()->addDays(2)->toDateString()]);
         $j=$this->create($future,false);
         $this->assertSame('draft',$j['status']);
-        $this->postJson('/accounting/api/journals/'.$j['id'].'/post',['company_id'=>$this->company,'version'=>$j['version']])->assertUnprocessable();
-        $this->assertDatabaseHas('accounting_journals',['id'=>$j['id'],'status'=>'draft']);
+        $this->postJson('/accounting/api/journals/'.$j['id'].'/post',['company_id'=>$this->company,'version'=>$j['version']])->assertOk();
+        $this->assertDatabaseHas('accounting_journals',['id'=>$j['id'],'status'=>'posted']);
         $admin=User::factory()->create(['is_active'=>true,'judibas_administrator'=>true]);
         $this->actingAs($admin)->withSession(['judibas_admin'=>false]);
         $this->postJson('/accounting/api/journals',array_replace($future,['request_key'=>(string)Str::uuid()]))->assertForbidden();
@@ -786,8 +849,8 @@ class AccountingLedgerTest extends TestCase
         $settings = ['company_id' => $this->company, 'version' => 1, 'currency' => 'PKR', 'approval_required' => false, 'start_date' => now()->subYear()->toDateString(), 'locked_through' => now()->toDateString()];
         $this->postJson('/accounting/api/books', array_replace($settings, ['currency' => 'USD']))->assertUnprocessable();
         $this->postJson('/accounting/api/books', $settings)->assertOk();
-        $this->postJson('/accounting/api/journals/'.$j['id'].'/post', ['company_id' => $this->company, 'version' => 1])->assertUnprocessable();
-        $this->postJson('/accounting/api/journals', $this->body())->assertUnprocessable();
+        $this->postJson('/accounting/api/journals/'.$j['id'].'/post', ['company_id' => $this->company, 'version' => 1])->assertOk();
+        $this->postJson('/accounting/api/journals', $this->body())->assertOk();
         $this->postJson('/accounting/api/books', array_replace($settings, ['version' => 2, 'locked_through' => null]))->assertUnprocessable();
         $this->postJson('/accounting/api/books', $settings)->assertConflict();
     }

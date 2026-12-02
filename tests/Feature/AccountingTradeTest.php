@@ -170,8 +170,8 @@ class AccountingTradeTest extends TestCase
         $this->postJson('/accounting/api/cheques',$body)->assertOk();
         $this->postJson('/accounting/api/cheques',$this->cheque($invoice))->assertUnprocessable();
         $c=DB::table('accounting_cheques')->where('invoice_id',$invoice['id'])->first();
-        $this->postJson('/accounting/api/cheques/'.$c->id.'/actions',['company_id'=>$this->company,'version'=>1,'action'=>'clear','date'=>now()->toDateString(),'note'=>'Too early'])->assertUnprocessable();
-        $purchase=$this->create($this->body('purchase'));$this->postJson('/accounting/api/cheques',$this->cheque($purchase))->assertOk();
+        $this->postJson('/accounting/api/cheques/'.$c->id.'/actions',['company_id'=>$this->company,'version'=>1,'action'=>'clear','date'=>now()->toDateString(),'note'=>'Super Admin date override'])->assertOk();
+        $purchase=$this->create($this->body('purchase'));$this->postJson('/accounting/api/cheques',$this->cheque($purchase,['amount'=>'250.00']))->assertOk();
         $issued=DB::table('accounting_cheques')->where('invoice_id',$purchase['id'])->first();
         $this->postJson('/accounting/api/cheques/'.$issued->id.'/actions',['company_id'=>$this->company,'version'=>1,'action'=>'clear','date'=>now()->toDateString(),'note'=>'No bank funds'])->assertUnprocessable();
         $this->assertSame('pending',DB::table('accounting_cheques')->find($issued->id)->status);
@@ -458,7 +458,7 @@ class AccountingTradeTest extends TestCase
         $this->postJson('/accounting/api/invoices', $body)->assertUnprocessable();
         $body = $this->body();$body['lines'][0]['rate'] = '1.001';
         $this->postJson('/accounting/api/invoices', $body)->assertUnprocessable();
-        $this->postJson('/accounting/api/invoices', $this->body('sale', ['posting_date' => now()->addDay()->toDateString()]))->assertUnprocessable();
+        $this->postJson('/accounting/api/invoices', $this->body('sale', ['posting_date' => now()->addDay()->toDateString()]))->assertOk();
         $i = $this->create($this->body(), false);
         $this->postJson('/accounting/api/invoices/'.$i['id'].'/payments', $this->payment($i))->assertUnprocessable();
     }

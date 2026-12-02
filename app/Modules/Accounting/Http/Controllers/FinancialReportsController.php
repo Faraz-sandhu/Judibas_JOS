@@ -152,7 +152,17 @@ class FinancialReportsController
         if (in_array($r->input('export'),['csv','pdf'],true) && $v['report'] === 'trial') {
             $keys = ($v['trial_columns'] ?? '6') === '2' ? ['closing_debit', 'closing_credit'] : ['opening_debit', 'opening_credit', 'debit', 'credit', 'closing_debit', 'closing_credit'];
             $labels = ($v['trial_columns'] ?? '6') === '2' ? ['Closing debit', 'Closing credit'] : ['Opening debit', 'Opening credit', 'Period debit', 'Period credit', 'Closing debit', 'Closing credit'];
-            return $this->csv($r, $company, 'trial', array_merge(['Account code', 'Account', 'Type'], $labels), collect($rows)->map(fn ($row) => array_merge([$row['code'], $row['name'], $row['root_type']], array_map(fn ($key) => $row[$key], $keys))));
+            $totals=[];
+            foreach($keys as $key)$totals[$key]=Ledger::money(collect($rows)->sum(fn($row)=>Ledger::minor($row[$key])));
+            $summary=[];
+            foreach($keys as $index=>$key)$summary[str_replace(' ','_',strtolower($labels[$index]))]=$totals[$key];
+            $summary['closing_difference']=$result['summary']['closing_difference'];
+            $r->attributes->set('accounting_report_summary',$summary);
+            $totalRow=array_merge(['','TOTAL',''],array_values($totals));
+            $r->attributes->set('accounting_report_totals',$totalRow);
+            $exportRows=collect($rows)->map(fn ($row) => array_merge([$row['code'], $row['name'], $row['root_type']], array_map(fn ($key) => $row[$key], $keys)));
+            if($r->input('export')==='csv')$exportRows->push($totalRow);
+            return $this->csv($r, $company, 'trial', array_merge(['Account code', 'Account', 'Type'], $labels), $exportRows);
         }
         if (in_array($r->input('export'),['csv','pdf'],true)) {
             return $this->csv($r, $company, $v['report'], $v['report'] === 'trial' ? ['Account code', 'Account', 'Type', 'Opening (debit positive)', 'Period debit', 'Period credit', 'Closing debit', 'Closing credit'] : ['Account code', 'Account', 'Type', 'Amount'], collect($rows)->map(fn ($l) => $v['report'] === 'trial' ? [$l['code'], $l['name'], $l['root_type'], $l['opening'], $l['debit'], $l['credit'], $l['closing_debit'], $l['closing_credit']] : [$l['code'], $l['name'], $l['root_type'], $l['amount']])->when($v['report'] === 'balance', fn ($rows) => $rows->push(['', 'Accumulated earnings', 'Equity', Ledger::money($earnings)])));

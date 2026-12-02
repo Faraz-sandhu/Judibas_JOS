@@ -90,8 +90,8 @@ class ChequeController
 
     public function save(Request $r)
     {
-        abort_unless(\App\Services\PlatformAccess::super($r),403,'Only Super Admin can add post-dated cheques.');
-        $v = $r->validate(['company_id' => 'required|integer', 'request_key' => 'required|uuid', 'invoice_id' => 'required|integer', 'bank_account_id' => 'required|integer', 'cheque_number' => 'required|string|max:100', 'drawee_bank' => 'required|string|max:150', 'cheque_date' => 'required|date_format:Y-m-d', 'recorded_date' => 'required|date_format:Y-m-d|before_or_equal:today', 'amount' => 'required', 'notes' => 'nullable|string|max:2000']);
+        abort_unless(Ledger::dateOverride($r),403,'Only Super Admin can add post-dated cheques.');
+        $v = $r->validate(['company_id' => 'required|integer', 'request_key' => 'required|uuid', 'invoice_id' => 'required|integer', 'bank_account_id' => 'required|integer', 'cheque_number' => 'required|string|max:100', 'drawee_bank' => 'required|string|max:150', 'cheque_date' => 'required|date_format:Y-m-d', 'recorded_date' => ('required|date_format:Y-m-d'.(Ledger::dateOverride($r)?'':'|before_or_equal:today')), 'amount' => 'required', 'notes' => 'nullable|string|max:2000']);
         $company = (int) $v['company_id'];
         Access::company($r, $company, 'cheques.create');
         DB::transaction(function () use ($r, $v, $company) {
@@ -107,7 +107,7 @@ class ChequeController
             abort_unless($i, 422, 'Select a posted invoice in this company.');
             $book = Ledger::book($company);
             abort_unless(($i->currency ?? $book->currency) === $book->currency, 422, 'PDC currently supports company base currency invoices only.');
-            abort_if($v['cheque_date'] < $v['recorded_date'] || $v['recorded_date'] < $i->posting_date, 422, 'Cheque date cannot precede record date or invoice.');
+            abort_if(!Ledger::dateOverride($r) && ($v['cheque_date'] < $v['recorded_date'] || $v['recorded_date'] < $i->posting_date), 422, 'Cheque date cannot precede record date or invoice.');
             $bank = TradeDocuments::account($company, $v['bank_account_id'], ['Bank'], ['Asset']);
             abort_if($bank->currency && $bank->currency !== $book->currency, 422, 'Select a base-currency bank account.');
             $paid = (int) DB::table('accounting_payments')->where('invoice_id', $i->id)->where('status', 'posted')->sum('amount_minor');
@@ -125,7 +125,7 @@ class ChequeController
 
     public function action(Request $r, int $id)
     {
-        $v = $r->validate(['company_id' => 'required|integer', 'version' => 'required|integer|min:1', 'action' => 'required|in:deposit,clear,bounce,cancel', 'date' => 'required|date_format:Y-m-d|before_or_equal:today', 'note' => 'required|string|min:3|max:2000']);
+        $v = $r->validate(['company_id' => 'required|integer', 'version' => 'required|integer|min:1', 'action' => 'required|in:deposit,clear,bounce,cancel', 'date' => ('required|date_format:Y-m-d'.(Ledger::dateOverride($r)?'':'|before_or_equal:today')), 'note' => 'required|string|min:3|max:2000']);
         $company = (int) $v['company_id'];
         Access::company($r, $company, $v['action'] === 'clear' ? 'cheques.clear' : ($v['action'] === 'bounce' ? 'cheques.bounce' : 'cheques.manage'));
         DB::transaction(function () use ($r, $v, $company, $id) {
@@ -133,11 +133,11 @@ class ChequeController
             $c = DB::table('accounting_cheques')->where('company_id', $company)->where('id', $id)->lockForUpdate()->first();
             abort_unless($c, 404);
             abort_unless($c->version === (int) $v['version'], 409, 'Cheque changed. Refresh before continuing.');
-            abort_if($v['date'] < $c->recorded_date, 422, 'Action date cannot precede registration.');
+            abort_if(!Ledger::dateOverride($r) && ($v['date'] < $c->recorded_date), 422, 'Action date cannot precede registration.');
             $status = $c->status;
             if ($v['action'] === 'clear') {
                 abort_unless(in_array($status, ['pending', 'deposited']), 409, 'Only an outstanding cheque can be cleared.');
-                abort_if($v['date'] < $c->cheque_date, 422, 'Cheque cannot clear before its cheque date.');
+                abort_if(!Ledger::dateOverride($r) && ($v['date'] < $c->cheque_date), 422, 'Cheque cannot clear before its cheque date.');
                 Permissions::require($r, 'payments.create');
                 $child = Request::create('/accounting/api/invoices/'.$c->invoice_id.'/payments', 'POST', ['company_id' => $company, 'request_key' => $c->payment_key, 'posting_date' => $v['date'], 'amount' => Ledger::money($c->amount_minor), 'bank_account_id' => $c->bank_account_id, 'reference' => 'PDC-'.$id.' / '.$c->cheque_number, 'currency' => $c->currency, 'exchange_rate' => '1.000000']);
                 if ($r->hasSession()) {
@@ -149,7 +149,7 @@ class ChequeController
                 $status = $paid ? 'cleared' : 'clearing';
             } elseif ($v['action'] === 'deposit') {
                 abort_unless($status === 'pending' && $c->direction === 'received', 409, 'Only a pending received cheque can be deposited.');
-                abort_if($v['date'] < $c->cheque_date, 422, 'Deposit cannot precede cheque date.');
+                abort_if(!Ledger::dateOverride($r) && ($v['date'] < $c->cheque_date), 422, 'Deposit cannot precede cheque date.');
                 $status = 'deposited';
             } elseif ($v['action'] === 'bounce' && $status === 'cleared') {
                 Permissions::require($r, 'payments.reverse');

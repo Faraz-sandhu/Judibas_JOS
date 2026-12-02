@@ -33,6 +33,48 @@ class ChartOfAccountsController
         return ['can_view_all'=>\App\Services\PlatformAccess::administrator($r), 'global_policy'=>$book, 'is_super_admin'=>\App\Services\PlatformAccess::super($r), 'companies' => $companies, 'company_id' => $company ?: null, 'role' => $role, 'book' => $book, 'permissions' => \App\Modules\Accounting\Services\Permissions::effective($r), 'role_name' => DB::table('accounting_roles')->where('slug', $role)->value('name') ?? 'Accounting Manager', 'can_manage' => count(array_filter(\App\Modules\Accounting\Services\Permissions::effective($r), fn ($p) => preg_match('/\.(create|update|post)$/', $p))) > 0, 'can_delete' => \App\Modules\Accounting\Services\Permissions::can($r, 'chart.delete'), 'account_types' => self::TYPES, 'accounts' => \App\Modules\Accounting\Services\ChartVisibility::present($r,$company,\App\Modules\Accounting\Services\ImprestFunds::tagAccounts($company ? (\App\Modules\Accounting\Services\Permissions::can($r, 'chart.view') ? ChartSummary::accounts($company) : DB::table('accounting_accounts')->where('company_id', $company)->orderBy('code')->get(['id','company_id','parent_id','code','name','root_type','account_type','is_group','is_system','active','version','description','currency'])) : collect()))];
     }
 
+
+    public function export(Request $r)
+    {
+        $v=$r->validate(['company_id'=>'required|integer|min:1','export'=>'required|in:csv,pdf']);
+        $company=(int)$v['company_id'];
+        Access::company($r,$company,'chart.view');
+        \App\Modules\Accounting\Services\Permissions::require($r,'reports.export');
+        // Use the same visibility policy as the on-screen chart, including restricted balances.
+        $data=$this->data($r);
+        $accounts=collect($data['accounts'])->keyBy('id');
+
+        // Walk parent links rather than assuming code order always represents the tree.
+        $children=$accounts->groupBy(fn($a)=>(string)($a->parent_id??0));
+        $ordered=collect();$tree=[];$seen=[];
+        $walk=function($parent,array $branches=[])use(&$walk,&$ordered,&$tree,&$seen,$children){
+            $siblings=$children->get((string)$parent,collect())->sortBy('code')->values();
+            foreach($siblings as $index=>$account){
+                if(isset($seen[$account->id]))continue;
+                $seen[$account->id]=true;$last=$index===$siblings->count()-1;
+                $prefix='';foreach($branches as $more)$prefix.=$more?"\u{2502}  ":'   ';
+                if($parent)$prefix.=($last?"\u{2514}":"\u{251C}")."\u{2500} ";
+                $tree[]=$prefix;$ordered->push($account);
+                $walk($account->id,$parent?array_merge($branches,[!$last]):[]);
+            }
+        };
+        $walk(0);
+        foreach($accounts as $account)if(!isset($seen[$account->id])){$tree[]='';$ordered->push($account);$seen[$account->id]=true;$walk($account->id);}
+        $r->attributes->set('accounting_chart_tree',$tree);
+        $headings=['Code','Account','Parent','Type','Kind','Balance','Disbursement','Status'];
+
+        $rows=$ordered->map(function($a)use($accounts){
+            $balance=$a->display_balance_visible===false?'--':($a->balance_side==='Cr'?'-':'').ltrim((string)$a->balance,'-');
+            return [$a->code,$a->name,$accounts->get($a->parent_id)?->code??'', $a->account_type,$a->is_group?'Group':'Ledger',$balance,$a->disbursement_amount,$a->active?'Active':'Inactive'];
+        })->values();
+        if($v['export']==='pdf')return \App\Modules\Accounting\Services\ReportPdf::download($r,$company,'chart-of-accounts',$headings,$rows);
+        return response()->streamDownload(function()use($headings,$rows){
+            $out=fopen('php://output','w');fputcsv($out,$headings);
+            foreach($rows as $row)fputcsv($out,array_map(fn($value)=>preg_match('/^[=+@\t\r]/',(string)$value)||(!is_numeric($value)&&str_starts_with((string)$value,'-'))?"'".$value:$value,$row));
+            fclose($out);
+        },'chart-of-accounts.csv',['Content-Type'=>'text/csv; charset=UTF-8','Cache-Control'=>'private, no-store']);
+    }
+
     private function lock(int $company): void
     {
         DB::table('communication_companies')->where('id', $company)->lockForUpdate()->first();

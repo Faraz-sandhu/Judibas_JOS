@@ -31,7 +31,7 @@ class TradeDocuments
 
     public static function journal(Request $r, int $company, string $date, string $remarks, array $lines): int
     {
-        Ledger::checkDate(Ledger::book($company), $date);
+        Ledger::checkDate(Ledger::book($company), $date, false, $r);
         $id = DB::table('accounting_journals')->insertGetId(['company_id' => $company, 'request_key' => (string) Str::uuid(), 'number' => VoucherNumber::next($company,'JV'), 'posting_date' => $date, 'remarks' => $remarks, 'created_by' => $r->user()?->id, 'created_at' => now(), 'updated_at' => now()]);
         foreach ($lines as $position => $line) {
             DB::table('accounting_journal_lines')->insert($line + ['company_id' => $company, 'journal_id' => $id, 'position' => $position + 1]);

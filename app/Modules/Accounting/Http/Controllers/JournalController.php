@@ -51,13 +51,13 @@ class JournalController
             Ledger::lock($company);
             $book = Ledger::book($company);
             $futureVoucher=$v['posting_date']>now()->toDateString();
-            abort_if($futureVoucher&&!\App\Services\PlatformAccess::super($r),403,'Only Super Admin can create or change a post-dated voucher.');
-            Ledger::checkDate($book, $v['posting_date'], $futureVoucher);
+            abort_if($futureVoucher&&!Ledger::dateOverride($r),403,'Only Super Admin can create or change a post-dated voucher.');
+            Ledger::checkDate($book, $v['posting_date'], $futureVoucher, $r);
             $q = DB::table('accounting_journals')->where('company_id', $company);
             $old = ! empty($v['id']) ? (clone $q)->where('id', $v['id'])->first() : null;
             abort_if(! empty($v['id']) && ! $old, 404);
             abort_if($old && \App\Modules\Accounting\Services\CashCustody::transfer($old->id), 422, 'Cash custody vouchers cannot be changed through another voucher form. Reverse or archive the voucher and create a replacement.');
-            abort_if($old&&$old->posting_date>now()->toDateString()&&!\App\Services\PlatformAccess::super($r),403,'Only Super Admin can change a post-dated voucher, including its date.');
+            abort_if($old&&$old->posting_date>now()->toDateString()&&!Ledger::dateOverride($r),403,'Only Super Admin can change a post-dated voucher, including its date.');
             abort_if($old && \App\Modules\Accounting\Services\ImprestFunds::movement($old->id),422,'Imprest vouchers cannot be edited here. Cancel the non-posted voucher in Imprest / Petty Cash and create a replacement.');
             abort_if(DB::table('accounting_imprest_funds')->whereIn('account_id',array_column($v['lines'],'account_id'))->exists(),422,'Officer fund accounts can only be used through Imprest / Petty Cash.');
             if($old)\App\Modules\Accounting\Services\AdminRecordHistory::assertLive('journal',$company,$old->id);
@@ -82,7 +82,7 @@ class JournalController
             if(!$foreign)foreach($lines as $line){$account=DB::table('accounting_accounts')->find($line['account_id']);Currency::account($account,$book->currency,$company);}
             \App\Modules\Accounting\Services\ExpenseVoucherHours::enforce($r, $book, $v['kind'], $lines);
             Ledger::validateCashVoucher($company, $v['kind'], $lines, $v['voucher_person'] ?? null);
-            abort_if($v['kind'] === 'opening' && $v['posting_date'] !== $book->start_date, 422, 'Opening entries must use the books start date.');
+            abort_if(!Ledger::dateOverride($r) && $v['kind'] === 'opening' && $v['posting_date'] !== $book->start_date, 422, 'Opening entries must use the books start date.');
             if ($v['kind'] === 'opening') {
                 abort_if(DB::table('accounting_accounts')->whereIn('id', array_column($lines, 'account_id'))->whereIn('root_type', ['Income', 'Expense'])->exists(), 422, 'Opening balances belong to balance sheet accounts only.');
             }
@@ -120,7 +120,7 @@ class JournalController
 
     public function post(Request $r, int $id)
     {
-        abort_unless(\App\Services\PlatformAccess::super($r),403,'Only Super Admin can post non-posted vouchers.');
+        abort_unless(Ledger::dateOverride($r),403,'Only Super Admin can post non-posted vouchers.');
         $v = $r->validate(['company_id' => 'required|integer', 'version' => 'required|integer|min:1']);
         $company = (int) $v['company_id'];
         Access::company($r, $company);

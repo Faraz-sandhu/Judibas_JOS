@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import {computed, ref, watch, onMounted, onBeforeUnmount} from 'vue';
+import {computed, ref, watch, onMounted, onBeforeUnmount, useId} from 'vue';
 import FinancialAmount from '../../components/FinancialAmount.vue';
 const props=defineProps<{opening:string|number;outlook:any;currency:string}>();
 const selected=ref(0),chartHost=ref<HTMLElement|null>(null),chartWidth=ref(900);
+const gradientId='forecast-area-'+useId().replace(/:/g,'');
 let observer:ResizeObserver|undefined;
+function inspect(event:MouseEvent){const svg=event.currentTarget as SVGSVGElement;const rect=svg.getBoundingClientRect();const px=(event.clientX-rect.left)*chartWidth.value/rect.width;selected.value=Math.max(0,Math.min(points.value.length-1,Math.round((px-68)/(chartWidth.value-90)*(points.value.length-1))));}
 onMounted(()=>{observer=new ResizeObserver(entries=>{chartWidth.value=Math.max(280,Math.round(entries[0].contentRect.width));});if(chartHost.value)observer.observe(chartHost.value);});
 onBeforeUnmount(()=>observer?.disconnect());
 const money=(v:number)=>v.toLocaleString('en-PK',{minimumFractionDigits:2,maximumFractionDigits:2});
@@ -25,10 +27,11 @@ const totalOut=computed(()=>points.value.reduce((n,p)=>n+Math.round(p.outflow*10
  <header><div><p class="eyebrow">CASH PLANNING</p><h3>Cash flow forecast</h3><p class="muted">{{date(outlook.as_of)}} &ndash; {{date(outlook.to)}} &middot; {{currency}}</p></div><span class="ac-forecast-basis">Based on scheduled PDCs</span></header>
  <div class="ac-forecast-summary"><div><small>Opening position</small><strong><FinancialAmount :formatted="money(Number(opening))"/></strong></div><div><small>Expected receipts</small><strong><FinancialAmount :formatted="money(totalIn)"/></strong></div><div><small>Expected payments</small><strong><FinancialAmount :formatted="money(totalOut)"/></strong></div><div><small>Projected closing</small><strong><FinancialAmount :formatted="money(points[points.length-1].balance)"/></strong></div></div>
  <div ref="chartHost" class="ac-forecast-plot">
-  <svg class="ac-forecast-chart" :viewBox="'0 0 '+chartWidth+' 160'" role="img" :aria-label="'PDC-based forecast. Projected closing '+money(points[points.length-1].balance)+' '+currency">
+  <svg @mousemove="inspect" class="ac-forecast-chart" :viewBox="'0 0 '+chartWidth+' 160'" role="img" :aria-label="'PDC-based forecast. Projected closing '+money(points[points.length-1].balance)+' '+currency">
+   <defs><linearGradient :id="gradientId" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stop-color="var(--ac-accent)" stop-opacity=".18"/><stop offset="100%" stop-color="var(--ac-accent)" stop-opacity=".01"/></linearGradient></defs><path :d="path+' L'+x(points.length-1)+',125 L'+x(0)+',125 Z'" :fill="'url(#'+gradientId+')'"/>
    <g v-for="tick in ticks" :key="tick"><line x1="68" :x2="chartWidth-22" :y1="y(tick)" :y2="y(tick)" class="ac-forecast-grid"/><text x="56" :y="y(tick)+4" text-anchor="end">{{compact(tick)}}</text></g>
    <line v-if="extent.low<=0&&extent.high>=0" x1="68" :x2="chartWidth-22" :y1="y(0)" :y2="y(0)" class="ac-forecast-zero"/>
-   <path :d="path" class="ac-forecast-line"/>
+   <path :d="path" class="ac-forecast-line"/><g v-for="(point,i) in points.filter((p:any,index:number)=>index===0||p.inflow||p.outflow)" :key="point.date"><circle :cx="x(points.indexOf(point))" :cy="y(point.balance)" r="3" class="ac-forecast-dot"/></g>
    <g v-for="(point,i) in points" :key="point.date"><circle :cx="x(i)" :cy="y(point.balance)" r="10" fill="transparent" @mouseenter="selected=i" @click="selected=i"><title>{{date(point.date)}}: {{money(point.balance)}} {{currency}}</title></circle><text v-if="i===0||i===points.length-1||(chartWidth>550&&i%7===0&&i<points.length-3)" :x="x(i)" y="148" text-anchor="middle">{{date(point.date).slice(0,5)}}</text></g>
    <line :x1="x(selected)" :x2="x(selected)" y1="20" y2="127" class="ac-forecast-guide"/><circle :cx="x(selected)" :cy="y(active.balance)" r="4" class="ac-forecast-dot"/>
   </svg>
@@ -52,3 +55,7 @@ const totalOut=computed(()=>points.value.reduce((n,p)=>n+Math.round(p.outflow*10
 <style scoped>
 .ac-forecast{padding:16px 18px}.ac-forecast header h3{font-size:15px}.ac-forecast-summary{margin:14px 0 6px;padding-bottom:12px}.ac-forecast-summary strong{font-size:15px}.ac-forecast-summary small{font-size:10px;margin-bottom:5px}.ac-forecast-chart{height:160px}.ac-forecast-reading{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:11px;color:var(--muted);padding-top:8px;border-top:1px solid var(--line)}.ac-forecast-reading label{display:flex;align-items:center;gap:8px}.ac-forecast-reading select{width:128px;font-size:11px;padding:5px 8px}.ac-forecast-reading strong{color:var(--text);margin-left:8px}.ac-forecast-flat-note{font-size:11px;color:var(--muted);line-height:1.6;margin:4px 0 0}.ac-forecast-note{margin-top:8px;font-size:10px}@media(max-width:650px){.ac-forecast-reading{align-items:start;flex-direction:column}.ac-forecast-chart{height:170px}.ac-forecast{padding:14px}}
 </style>
+
+<style scoped>@media(min-width:1001px) and (max-width:1500px){.ac-forecast-summary{grid-template-columns:1fr 1fr;gap:12px}.ac-forecast-summary>div+div{padding-left:0;border-left:0}}</style>
+
+<style scoped>.ac-forecast{display:flex;flex-direction:column}.ac-forecast-plot{flex:1;display:flex;flex-direction:column;justify-content:center}.ac-forecast-chart{height:200px;cursor:crosshair}.ac-forecast-note{margin-top:10px}.ac-forecast-line{stroke-width:2.8}.ac-forecast-summary strong{font-size:16px}</style>

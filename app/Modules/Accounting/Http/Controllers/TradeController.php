@@ -71,7 +71,7 @@ class TradeController
         Access::company($r, $company, ($v['kind']==='sale'?'sales':'purchases').($r->filled('id')?'.update':'.create'));
         $id = DB::transaction(function () use ($r, $v, $company) {
             Ledger::lock($company);
-            Ledger::checkDate(Ledger::book($company), $v['posting_date']);
+            Ledger::checkDate(Ledger::book($company), $v['posting_date'], false, $r);
             $sale = $v['kind'] === 'sale';
             $party = DB::table('accounting_parties')->where('company_id', $company)->where('id', $v['party_id'])->where('kind', $sale ? 'customer' : 'supplier')->where('active', true)->first();
             abort_unless($party, 422, 'Select an active customer or supplier in this company.');
@@ -217,7 +217,7 @@ class TradeController
             $cheque=DB::table('accounting_cheques')->where('company_id',$company)->where('payment_key',$v['request_key'])->first();
             if($cheque){
                 abort_unless($r->attributes->get('pdc_clearance')===$cheque->id||$r->attributes->has('accounting_approval'),403,'Clear this cheque through the Cheque Register.');
-                abort_unless($cheque->invoice_id===$id&&$cheque->bank_account_id===(int)$v['bank_account_id']&&$cheque->amount_minor===$foreignAmount&&$v['posting_date']>=$cheque->cheque_date,422,'Payment must match the registered cheque invoice, amount, bank and maturity date.');
+                abort_unless($cheque->invoice_id===$id&&$cheque->bank_account_id===(int)$v['bank_account_id']&&$cheque->amount_minor===$foreignAmount&&(Ledger::dateOverride($r)||$v['posting_date']>=$cheque->cheque_date),422,'Payment must match the registered cheque invoice, amount, bank and maturity date.');
             }
             if($cheque)abort_unless(in_array($cheque->status,['pending','deposited','clearing','cleared']),422,'This cheque was cancelled or bounced.');
             $existingForeign=DB::table('accounting_payments')->where('company_id',$company)->where('request_key',$v['request_key'])->first();
@@ -244,13 +244,13 @@ class TradeController
             if($difference!==0){$gain=($i->kind==='sale')===($difference>0);$fxAccount=Trade::account($company,(int)($v['exchange_account_id']??0),[],[$gain?'Income':'Expense']);abort_if($fxAccount->currency,422,'Exchange gain/loss account must use the base currency.');}
 
             abort_unless($i->status === 'posted', 422, 'Payments require a posted invoice.');
-            abort_if($v['posting_date'] < $i->posting_date, 422, 'Payment cannot be before the invoice date.');
+            abort_if(!Ledger::dateOverride($r) && $v['posting_date'] < $i->posting_date, 422, 'Payment cannot be before the invoice date.');
             $paid = (int) DB::table('accounting_payments')->where('invoice_id', $id)->where('status', 'posted')->sum('amount_minor');
             abort_unless($amount > 0 && $amount <= $i->total_minor - $paid, 422, 'Payment must be positive and cannot exceed the outstanding balance.');
             Trade::account($company, $v['bank_account_id'], ['Cash', 'Bank'], ['Asset']);
             Trade::account($company, $i->control_account_id, [$i->kind === 'sale' ? 'Receivable' : 'Payable']);
-            Ledger::checkDate(Ledger::book($company),$v['posting_date']);
-            if((!\App\Services\PlatformAccess::super($r)||$r->attributes->has('pdc_clearance'))&&\App\Modules\Accounting\Services\ApprovalPolicy::required($company,$i->kind==='sale'?'customer_payment':'supplier_payment')&&!$r->attributes->has('accounting_approval')){ApprovalFlow::queuePayment($r,$company,$id,array_replace($v,$fx,['amount'=>Ledger::money($foreignAmount)]));$queued=true;return;}
+            Ledger::checkDate(Ledger::book($company),$v['posting_date'], false, $r);
+            if((!Ledger::dateOverride($r)||$r->attributes->has('pdc_clearance'))&&\App\Modules\Accounting\Services\ApprovalPolicy::required($company,$i->kind==='sale'?'customer_payment':'supplier_payment')&&!$r->attributes->has('accounting_approval')){ApprovalFlow::queuePayment($r,$company,$id,array_replace($v,$fx,['amount'=>Ledger::money($foreignAmount)]));$queued=true;return;}
             $sale = $i->kind === 'sale';
             $number = 'PAY-'.str_pad((string) (DB::table('accounting_payments')->where('company_id', $company)->count() + 1), 7, '0', STR_PAD_LEFT);
             $bankFx=$bank->currency?array_replace($fx,['exchange_rate'=>$sale?$fx['exchange_rate']:number_format($bankAmount/$foreignAmount,6,'.','')]):['currency'=>Ledger::book($company)->currency,'exchange_rate'=>'1.000000'];

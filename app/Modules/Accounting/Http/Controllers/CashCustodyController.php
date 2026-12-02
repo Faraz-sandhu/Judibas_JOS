@@ -75,7 +75,7 @@ class CashCustodyController
             Ledger::lock($company); $book = Ledger::book($company);
             $future = $v['posting_date'] > now()->toDateString();
             abort_if($future && ! PlatformAccess::super($r), 403, 'Only Super Admin can create a post-dated voucher.');
-            Ledger::checkDate($book, $v['posting_date'], $future);
+            Ledger::checkDate($book, $v['posting_date'], $future, $r);
             $c = DB::table('accounting_cash_custodians')->where('company_id', $company)->find($v['custodian_id']);
             abort_unless($c, 422, 'Choose a cash custodian in this company.');
             abort_unless($this->eligible($company, (int) $v['receiver_id']), 422, 'The receiver must be an active Accounting user assigned to this company.');

@@ -34,7 +34,7 @@ class CashBasisReviewController
         $book = Ledger::book($company);
         $review = DB::table('accounting_cash_basis_reviews')->where('company_id', $company)->where('journal_id', $journal['id'])->first();
         $lines = $review ? DB::table('accounting_cash_basis_review_lines')->where('company_id', $company)->where('review_id', $review->id)->orderBy('id')->get() : collect();
-        $locked = $book->locked_through && $journal['posting_date'] <= $book->locked_through;
+        $locked = !Ledger::dateOverride($r) && $book->locked_through && $journal['posting_date'] <= $book->locked_through;
         return ['journal' => $journal, 'selected_number' => $selected['number'], 'net_cash' => Ledger::money($net), 'currency' => $book->currency,
             'can_resolve' => ! $locked && \App\Modules\Accounting\Services\Permissions::can($r, 'cash_reviews.resolve'), 'period_locked' => (bool) $locked,
             'review' => ['version' => $review->version ?? 0, 'decision' => $review->decision ?? '', 'note' => $review->note ?? '',
@@ -53,7 +53,7 @@ class CashBasisReviewController
         DB::transaction(function () use ($r, $v, $company, $id) {
             Ledger::lock($company);
             [$journal, , $net, $limits] = $this->context($company, $id);
-            Ledger::checkDate(Ledger::book($company), $journal['posting_date']);
+            Ledger::checkDate(Ledger::book($company), $journal['posting_date'], false, $r);
             $old = DB::table('accounting_cash_basis_reviews')->where('company_id', $company)->where('journal_id', $journal['id'])->first();
             abort_unless((int) ($old->version ?? 0) === (int) $v['version'], 409, 'This allocation was changed by another person. Close and reopen the entry before saving.');
             $note = trim($v['note']);

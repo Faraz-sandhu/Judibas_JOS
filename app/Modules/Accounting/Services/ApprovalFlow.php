@@ -21,7 +21,7 @@ class ApprovalFlow
     // Only the Super Admin's own documents bypass approval; staff vouchers keep their workflow.
     public static function directPosting(Request $r,int $company,string $type,int $id): bool
     {
-        if(!PlatformAccess::super($r))return false;
+        if(!$r->hasSession()||!PlatformAccess::super($r))return false;
         $table=match($type){'journal'=>'accounting_journals','invoice'=>'accounting_invoices',default=>null};
         if(!$table)return false;
         $row=DB::table($table)->where('company_id',$company)->where('id',$id)->first();

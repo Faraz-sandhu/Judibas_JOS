@@ -1,0 +1,24 @@
+/* Shared micro-interactions. No layout, data or workflow changes. */
+:root{--ui-motion-fast:150ms;--ui-motion-normal:200ms;--ui-hover-line:color-mix(in srgb,var(--accent,#7665ed) 45%,var(--line,#ddd));--ui-hover-fill:color-mix(in srgb,var(--text,#202536) 3%,transparent)}
+:where(.button,button.primary,[role=tab],nav a,nav button,summary){transition:background-color var(--ui-motion-fast) ease,border-color var(--ui-motion-fast) ease,box-shadow var(--ui-motion-fast) ease,color var(--ui-motion-fast) ease}
+:where(input,textarea,select):not([type=range]):not([type=checkbox]):not([type=radio]){transition:border-color var(--ui-motion-fast) ease,box-shadow var(--ui-motion-fast) ease}
+:where(.canteen-order-card,.canteen-menu-card,.product-card,.cv-job-card,.cv-department-card,.dm-stat-link,.cv-company-card){transition:border-color var(--ui-motion-normal) ease,box-shadow var(--ui-motion-normal) ease,translate var(--ui-motion-normal) ease}
+:where(tbody tr){transition:background-color var(--ui-motion-fast) ease}
+@media(hover:hover) and (pointer:fine){
+ :where(.button,button.primary):not(:disabled):not([aria-disabled=true]):hover{border-color:var(--ui-hover-line);box-shadow:0 3px 10px #00000012}
+ :where(.button.primary,button.primary):not(:disabled):not([aria-disabled=true]):hover{box-shadow:0 4px 13px color-mix(in srgb,var(--accent,#7665ed) 22%,transparent);filter:brightness(1.06)}
+ :where(nav a,nav button,[role=tab],summary):not(:disabled):hover{background-color:var(--ui-hover-fill)}
+ :where(tbody tr):hover{background-color:var(--ui-hover-fill)}
+ :where(.canteen-order-card,.canteen-menu-card,.product-card,.cv-job-card,.cv-department-card,.dm-stat-link,.cv-company-card):not([draggable=true]):hover{border-color:var(--ui-hover-line);box-shadow:0 6px 18px #00000012;translate:0 -2px}
+ :where(.account-dropdown a,.ac-select-panel [role=option],.comm-menu button):hover{background-color:var(--ui-hover-fill)}
+}
+:where(.button,button.primary):not(:disabled):not([aria-disabled=true]):active{box-shadow:inset 0 1px 3px #00000018;filter:brightness(.97)}
+/* Leave drag transforms and existing Vue dialog transitions under their owners. */
+dialog.judibas-admin-dialog:not(.ac-refreshed-dialog)[open]{animation:workspace-dialog-arrive 180ms ease-out}
+@keyframes workspace-dialog-arrive{from{opacity:0;translate:0 6px}to{opacity:1;translate:0 0}}
+@media(prefers-reduced-motion:reduce){
+ :where(.button,button.primary,[role=tab],nav a,nav button,summary,input,textarea,select,tbody tr,.canteen-order-card,.canteen-menu-card,.product-card,.cv-job-card,.cv-department-card,.dm-stat-link,.cv-company-card){transition:none!important}
+ :where(.canteen-order-card,.canteen-menu-card,.product-card,.cv-job-card,.cv-department-card,.dm-stat-link,.cv-company-card):hover{translate:none}
+ dialog.judibas-admin-dialog:not(.ac-refreshed-dialog)[open]{animation:none}
+}
+@media print{dialog.judibas-admin-dialog[open]{animation:none;translate:none}}
