@@ -155,6 +155,26 @@ class AccountingLedgerTest extends TestCase
         $this->assertSame(2,DB::table('accounting_journal_lines')->where('journal_id',$new)->count());
     }
 
+    public function test_super_admin_can_remove_selected_reversal_without_changing_other_records(): void
+    {
+        $j=$this->create($this->body('5000.00'));
+        $reversal=$this->postJson('/accounting/api/journals/'.$j['id'].'/reverse',['company_id'=>$this->company,'version'=>$j['version'],'posting_date'=>now()->toDateString(),'reason'=>'Correct wrong voucher date'])->assertOk()->json('journal');
+        $body=['company_id'=>$this->company,'version'=>$reversal['version'],'action'=>'delete','reason'=>'Delete only this mistaken entry.'];
+        $this->postJson('/accounting/api/admin-records/journal/'.$reversal['id'],$body)->assertOk();
+        $this->getJson('/accounting/api/journals?company_id='.$this->company)->assertOk()->assertJsonPath('total',1)->assertJsonPath('data.0.id',$j['id']);
+        $this->report('ledger')->assertOk()->assertJsonPath('entries.total',2)->assertJsonPath('closing','0.00');
+        $this->assertDatabaseMissing('accounting_admin_record_history',['record_type'=>'journal','record_id'=>$j['id'],'action'=>'delete']);
+        $this->assertDatabaseHas('accounting_admin_record_history',['record_type'=>'journal','record_id'=>$reversal['id'],'action'=>'delete']);
+        $this->assertDatabaseMissing('accounting_journals',['id'=>$reversal['id']]);
+        $this->report('ledger',['account_id'=>$this->accounts['1110']])->assertOk()->assertJsonPath('closing','5000.00');
+        $this->report('profit')->assertOk()->assertJsonPath('summary.profit','5000.00');
+        $this->assertDatabaseMissing('accounting_journal_lines',['journal_id'=>$reversal['id']]);
+        $this->assertDatabaseHas('accounting_journals',['id'=>$j['id'],'status'=>'posted']);
+        $this->assertSame(500000,(int)DB::table('accounting_journal_lines')->where('journal_id',$j['id'])->where('account_id',$this->accounts['1110'])->sum('debit_minor'));
+
+        $this->postJson('/accounting/api/admin-records/journal/'.$reversal['id'],$body)->assertNotFound();
+    }
+
     public function test_super_admin_delete_archives_draft_and_blocks_posting_and_repeat_deletion(): void
     {
         $j=$this->create($this->body('50.00'),false);

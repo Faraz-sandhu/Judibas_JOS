@@ -22,6 +22,32 @@ class AdminRecordController
    $row=DB::table($tables[$type])->where('company_id',$company)->where('id',$id)->lockForUpdate()->first();abort_unless($row,404);
    if($type!=='signed-copy')abort_unless((int)$row->version===(int)$v['version'],409,'This record changed. Reopen it before continuing.');
    abort_if(DB::table('accounting_admin_record_history')->where('company_id',$company)->where('record_type',$type)->where('record_id',$id)->where('action','delete')->exists(),409,'This record has already been deleted.');
+   if($type==='journal'&&$row->reversal_of&&$v['action']==='delete'){
+    Ledger::requireManual($company,(int)$row->reversal_of);
+    $original=DB::table('accounting_journals')->where('company_id',$company)->where('id',$row->reversal_of)->lockForUpdate()->first();
+    abort_unless($original&&$original->status==='reversed'&&$row->status==='posted',409,'Reopen this voucher before deleting it.');
+    foreach(['accounting_invoices','accounting_payments','accounting_imprest_movements','accounting_cash_custody','accounting_cash_basis_reviews'] as $linked){
+     if(\Illuminate\Support\Facades\Schema::hasTable($linked))abort_if(DB::table($linked)->where('journal_id',$id)->exists(),422,'This entry has a linked transaction. Manage it from its source document.');
+    }
+    $snapshot=(array)$row;
+    $snapshot['lines']=DB::table('accounting_journal_lines')->where('company_id',$company)->where('journal_id',$id)->orderBy('position')->get()->map(fn($line)=>(array)$line)->all();
+    $snapshot['payment_proofs']=DB::table('accounting_payment_proofs')->where('company_id',$company)->where('journal_id',$id)->get()->map(fn($proof)=>(array)$proof)->all();
+    DB::table('accounting_admin_record_history')->insert(['company_id'=>$company,'record_type'=>'journal','record_id'=>$id,'action'=>'delete','actor_id'=>$r->user()?->id,'reason'=>trim($v['reason']),'snapshot'=>json_encode($snapshot),'created_at'=>now()]);
+    if(DB::getDriverName()==='pgsql'){
+     DB::select("SELECT set_config('judibas.delete_reversal_id', ?, true)",[(string)$id]);
+     DB::select("SELECT set_config('judibas.restore_original_id', ?, true)",[(string)$original->id]);
+    }
+    DB::table('accounting_payment_proofs')->where('company_id',$company)->where('journal_id',$id)->delete();
+    DB::table('accounting_journal_lines')->where('company_id',$company)->where('journal_id',$id)->delete();
+    DB::table('accounting_journals')->where('company_id',$company)->where('id',$id)->delete();
+    DB::table('accounting_journals')->where('company_id',$company)->where('id',$original->id)->update(['status'=>'posted','version'=>$original->version+1,'updated_at'=>now()]);
+    if(DB::getDriverName()==='pgsql'){
+     DB::select("SELECT set_config('judibas.delete_reversal_id', '', true)");
+     DB::select("SELECT set_config('judibas.restore_original_id', '', true)");
+    }
+    Access::audit($r,$company,'Super Admin record delete',$row->number,['original_id'=>$original->id,'deleted_id'=>$id,'reason'=>trim($v['reason'])]);
+    return ['message'=>'Selected entry deleted. Account balances and reports now reflect the remaining entries.','id'=>null];
+   }
    $snapshot=(array)$row;$replacement=null;$movement=null;$context=null;
    if($type==='payment'&&$v['action']==='edit'){
     abort_unless($row->status==='posted',422,'Record a new payment from the invoice for an already reversed payment.');
