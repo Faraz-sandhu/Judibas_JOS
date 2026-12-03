@@ -155,6 +155,12 @@ class Ledger
         $row->approval_exempt = ApprovalFlow::directPosting(request(),$company,'journal',$id);
         $row->approval = ApprovalFlow::approval($company,'journal',$id);
         $row->total = self::money((int) $lines->sum('debit_minor'));
+        $row->source_document=null;
+        foreach(['invoice'=>'accounting_invoices','payment'=>'accounting_payments'] as $type=>$table){
+            $source=DB::table($table)->where('company_id',$company)->where('journal_id',$id)->first();
+            if($source){$row->source_document=['type'=>$type,'id'=>$source->id,'number'=>$source->number??('Payment #'.$source->id)];break;}
+        }
+        $row->marked_red=(bool)DB::table('accounting_voucher_marks')->where('company_id',$company)->where('journal_id',$id)->value('marked');
         $row->reversal_id = DB::table('accounting_journals')->where('reversal_of', $id)->value('id');
 
         return (array) $row;

@@ -155,6 +155,56 @@ class AccountingLedgerTest extends TestCase
         $this->assertSame(2,DB::table('accounting_journal_lines')->where('journal_id',$new)->count());
     }
 
+    public function test_voucher_mark_is_visual_and_logs_are_scoped_to_the_voucher():void
+    {
+        $j=$this->create($this->body('150.00'));
+        foreach([true,false] as $mark){$this->postJson('/accounting/api/journals/'.$j['id'].'/mark',['company_id'=>$this->company,'version'=>$j['version'],'marked'=>$mark])->assertOk()->assertJsonPath('marked',$mark);
+         $this->getJson('/accounting/api/journals?company_id='.$this->company.'&id='.$j['id'])->assertOk()->assertJsonPath('journal.marked_red',$mark);
+         $this->report('profit')->assertOk()->assertJsonPath('summary.profit','150.00');}
+        $logs=$this->getJson('/accounting/api/journals/'.$j['id'].'/logs?company_id='.$this->company)->assertOk();
+        $this->assertContains('Voucher marked red',array_column($logs->json('data'),'action'));
+        $this->assertContains('Journal posted',array_column($logs->json('data'),'action'));
+    }
+
+    public function test_bulk_voucher_print_includes_selected_records_only():void
+    {
+        $one=$this->create($this->body('100.00'));$two=$this->create($this->body('200.00'));
+        $this->get('/accounting/vouchers/bulk-print?'.http_build_query(['company_id'=>$this->company,'ids'=>[$one['id'],$two['id']]]))->assertOk()->assertSee($one['number'])->assertSee($two['number'])->assertSee('Print all vouchers');
+        $this->get('/accounting/vouchers/bulk-print?'.http_build_query(['company_id'=>$this->company,'ids'=>[$one['id'],999999999]]))->assertNotFound();
+    }
+
+    public function test_posted_voucher_correction_keeps_number_and_does_not_create_reversal():void
+    {
+        $j=$this->create($this->body('100.00'));$before=DB::table('accounting_journals')->where('company_id',$this->company)->count();
+        $body=$this->body('175.00');$body['version']=$j['version'];$body['reason']='Correct amount on the same voucher.';$body['lines_json']=json_encode($body['lines']);
+        $this->post('/accounting/api/journals/'.$j['id'].'/correct',$body+['payment_proof'=>\Illuminate\Http\UploadedFile::fake()->create('corrected-proof.pdf',10,'application/pdf')],['Accept'=>'application/json'])->assertOk()->assertJsonPath('journal.id',$j['id'])->assertJsonPath('journal.number',$j['number'])->assertJsonPath('journal.status','posted');
+        $this->assertSame($before,DB::table('accounting_journals')->where('company_id',$this->company)->count());
+        $this->postJson('/accounting/api/journals/'.$j['id'].'/correct',$body)->assertConflict();
+        $this->assertDatabaseMissing('accounting_journals',['reversal_of'=>$j['id']]);
+        $this->report('profit')->assertOk()->assertJsonPath('summary.profit','175.00');
+        $this->assertDatabaseHas('accounting_admin_record_history',['company_id'=>$this->company,'record_id'=>$j['id'],'action'=>'edit']);
+        foreach(DB::table('accounting_payment_proofs')->where('journal_id',$j['id'])->pluck('path') as $path)$this->beforeApplicationDestroyed(fn()=>\Illuminate\Support\Facades\Storage::disk('local')->delete($path));
+    }
+
+    public function test_voucher_tools_reject_non_super_mutations_and_other_company_printing():void
+    {
+        $j=$this->create($this->body('100.00'));$user=\App\Models\User::factory()->create(['is_active'=>true]);
+        \App\Services\UserProductAccess::sync($user,['product_slugs'=>['accounts'],'company_ids'=>[$this->company],'accounting_role'=>'senior_finance_manager']);
+        $this->withSession(['judibas_admin'=>false])->actingAs($user);
+        $this->postJson('/accounting/api/journals/'.$j['id'].'/mark',['company_id'=>$this->company,'version'=>$j['version'],'marked'=>true])->assertForbidden();
+        $this->postJson('/accounting/api/journals/'.$j['id'].'/correct',['company_id'=>$this->company])->assertForbidden();
+        $other=DB::table('communication_companies')->insertGetId(['name'=>'Unassigned printing company']);
+        $this->get('/accounting/vouchers/bulk-print?'.http_build_query(['company_id'=>$other,'ids'=>[$j['id']]]))->assertForbidden();
+    }
+
+    public function test_failed_posted_correction_rolls_back_without_changing_the_original():void
+    {
+        $j=$this->create($this->body('100.00'));$body=$this->body('175.00');$body['version']=$j['version'];$body['reason']='Correct with missing payment evidence.';$body['lines_json']=json_encode($body['lines']);
+        $this->postJson('/accounting/api/journals/'.$j['id'].'/correct',$body)->assertUnprocessable();
+        $this->assertDatabaseHas('accounting_journals',['id'=>$j['id'],'status'=>'posted','version'=>$j['version']]);
+        $this->report('profit')->assertOk()->assertJsonPath('summary.profit','100.00');
+    }
+
     public function test_super_admin_can_remove_selected_reversal_without_changing_other_records(): void
     {
         $j=$this->create($this->body('5000.00'));

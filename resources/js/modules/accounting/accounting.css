@@ -126,3 +126,16 @@
 .ac-signed-copies article{padding:12px 14px;gap:12px}
 .ac-signed-copies .ac-admin-actions-compact{padding:0;margin:0;border:0}
 @media(max-width:700px){.ac-signed-copies article>div:last-child{align-self:flex-start;justify-content:flex-start;width:100%}}
+
+.ac-finance-table tr.ac-voucher-marked{background:#db394515;box-shadow:inset 3px 0 #db3945}.ac-finance-table tr.ac-voucher-marked td:first-child strong{color:#e05c61}
+
+.ac-workspace .button.ac-icon-action{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;min-height:32px;padding:6px;flex:none;border-radius:7px}.ac-icon-action svg{width:17px;height:17px;flex:none}.ac-icon-action:hover{border-color:var(--ac-accent);color:var(--ac-accent)}
+
+.ac-workspace .button.ac-icon-action{width:34px;height:34px;min-height:34px;background:var(--rail);border-color:var(--line);transition:background .15s,border-color .15s,box-shadow .15s}
+.ac-workspace .ac-icon-action .ac-action-glyph{width:18px;height:18px;stroke-width:1.8}
+.ac-icon-action:has(.ac-action-glyph-edit){color:#668ee8}.ac-icon-action:has(.ac-action-glyph-print),.ac-icon-action:has(.ac-action-glyph-bulk-print){color:var(--ac-accent)}
+.ac-workspace .ac-icon-action:focus-visible{outline:2px solid var(--ac-accent);outline-offset:2px}
+.ac-workspace .ac-icon-action:hover{background:color-mix(in srgb,var(--ac-accent) 9%,var(--rail));box-shadow:0 2px 6px #00000010}
+.ac-action-tooltip{position:fixed;z-index:2147483647;pointer-events:none;max-width:calc(100vw - 16px);padding:7px 10px;border:1px solid #ffffff20;border-radius:6px;background:#252938;color:#fff;font:500 12px/1.4 Arial,sans-serif;box-shadow:0 4px 14px #00000025;white-space:nowrap;animation:ac-tooltip-appear .12s ease-out}
+@keyframes ac-tooltip-appear{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.ac-action-tooltip{animation:none}}

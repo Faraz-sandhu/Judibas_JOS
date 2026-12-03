@@ -35,6 +35,38 @@ class AccountingTradeTest extends TestCase
         $this->supplier = DB::table('accounting_parties')->where('company_id', $this->company)->where('kind', 'supplier')->value('id');
     }
 
+    public function test_invoice_generated_journal_can_be_deleted_from_the_journal_list():void
+    {
+        foreach(['sale','purchase'] as $kind){
+         $invoice=$this->create($this->body($kind));
+         $j=DB::table('accounting_journals')->find($invoice['journal_id']);
+         $this->postJson('/accounting/api/admin-records/journal/'.$j->id,['company_id'=>$this->company,'version'=>$j->version,'action'=>'delete','reason'=>'Delete the incorrectly recorded source invoice.','posting_date'=>now()->toDateString()])->assertOk();
+         $this->assertDatabaseHas('accounting_invoices',['id'=>$invoice['id'],'status'=>'reversed']);
+         $this->assertDatabaseHas('accounting_admin_record_history',['record_type'=>'journal','record_id'=>$j->id,'action'=>'delete']);
+         $visible=$this->getJson('/accounting/api/journals?company_id='.$this->company.'&search='.$j->number)->assertOk()->json('data');
+         $this->assertNotContains($j->id,array_column($visible,'id'));
+         $report=$kind==='sale'?'receivables':'payables';
+         $this->getJson('/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>$report,'from'=>now()->startOfMonth()->toDateString(),'to'=>now()->toDateString()]))->assertOk()->assertJsonPath('summary.outstanding','0.00')->assertJsonCount(0,'rows');
+        }
+    }
+
+    public function test_payment_generated_journal_delete_restores_invoice_outstanding():void
+    {
+        $invoice=$this->create($this->body());$invoice=$this->postJson('/accounting/api/invoices/'.$invoice['id'].'/payments',$this->payment($invoice,'100.00'))->assertOk()->json('invoice');$payment=$invoice['payments'][0];
+        $j=DB::table('accounting_journals')->find($payment['journal_id']);
+        $this->postJson('/accounting/api/admin-records/journal/'.$j->id,['company_id'=>$this->company,'version'=>$j->version,'action'=>'delete','reason'=>'Remove incorrect invoice receipt.','posting_date'=>now()->toDateString()])->assertOk();
+        $this->assertDatabaseHas('accounting_payments',['id'=>$payment['id'],'status'=>'reversed']);
+        $this->getJson('/accounting/api/reports?'.http_build_query(['company_id'=>$this->company,'report'=>'receivables','from'=>now()->startOfMonth()->toDateString(),'to'=>now()->toDateString()]))->assertOk()->assertJsonPath('summary.outstanding','250.03')->assertJsonPath('rows.0.paid','0.00');
+    }
+
+    public function test_source_delete_failure_keeps_paid_invoice_and_ledger_unchanged():void
+    {
+        $invoice=$this->create($this->body());$invoice=$this->postJson('/accounting/api/invoices/'.$invoice['id'].'/payments',$this->payment($invoice,'100.00'))->assertOk()->json('invoice');$j=DB::table('accounting_journals')->find($invoice['journal_id']);
+        $this->postJson('/accounting/api/admin-records/journal/'.$j->id,['company_id'=>$this->company,'version'=>$j->version,'action'=>'delete','reason'=>'Try to delete an invoice with an active receipt.','posting_date'=>now()->toDateString()])->assertUnprocessable();
+        $this->assertDatabaseHas('accounting_invoices',['id'=>$invoice['id'],'status'=>'posted']);
+        $this->assertDatabaseMissing('accounting_admin_record_history',['record_type'=>'journal','record_id'=>$j->id,'action'=>'delete']);
+    }
+
     public function test_super_admin_can_reopen_posted_invoice_as_a_correction_draft(): void
     {
         $invoice=$this->create($this->body('sale'));

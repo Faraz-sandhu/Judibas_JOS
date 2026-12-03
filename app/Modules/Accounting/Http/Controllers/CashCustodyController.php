@@ -33,7 +33,7 @@ class CashCustodyController
             ->join('users as u', 'u.id', '=', 't.receiver_id')->join('accounting_accounts as s', 's.id', '=', 't.source_account_id')->join('accounting_accounts as d', 'd.id', '=', 't.destination_account_id')
             ->where('t.company_id', $company)->whereNotIn('j.id', AdminRecordHistory::removed('journal', $company))->orderByDesc('t.id')
             ->select(['t.*', 'j.number', 'j.status', 'j.version', 'j.posting_date', 'u.name as receiver_name', 's.name as source_name', 'd.name as destination_name'])->paginate(15);
-        foreach ($rows as $row) { $row->amount = Ledger::money($row->amount_minor); $row->can_receive = ! $row->received_at && $row->status === 'draft' && ((int) $row->receiver_id === (int) $r->user()?->id || PlatformAccess::super($r)); }
+        foreach ($rows as $row) { $row->marked_red=(bool)DB::table('accounting_voucher_marks')->where('company_id',$company)->where('journal_id',$row->journal_id)->value('marked'); $row->amount = Ledger::money($row->amount_minor); $row->can_receive = ! $row->received_at && $row->status === 'draft' && ((int) $row->receiver_id === (int) $r->user()?->id || PlatformAccess::super($r)); }
         $users = User::query()->where('is_active', true);
         ProductCompanyAccess::users($users, 'accounts', [$company]);
         $users->whereExists(fn ($q) => $q->selectRaw('1')->from('user_product_access as p')->whereColumn('p.user_id', 'users.id')->where('p.product_slug', 'accounts'));

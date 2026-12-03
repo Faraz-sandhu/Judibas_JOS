@@ -34,6 +34,7 @@ class ImprestController
             ->whereIn('m.fund_id', $funds->pluck('id'))->whereNotIn('j.id',\App\Modules\Accounting\Services\AdminRecordHistory::removed('journal',$company))->orderByDesc('j.id')
             ->select(['m.id', 'm.type', 'm.void', 'j.id as journal_id', 'j.number', 'j.posting_date', 'j.status', 'j.version', 'j.remarks', 'j.voucher_person', 'f.name as fund_name', 'u.name as officer_name'])->paginate(15);
         $movements->setCollection($movements->getCollection()->map(function ($m) {
+            $m->marked_red=(bool)DB::table('accounting_voucher_marks')->where('journal_id',$m->journal_id)->value('marked');
             $m->amount = Ledger::money((int) DB::table('accounting_journal_lines')->where('journal_id', $m->journal_id)->sum('debit_minor'));
             $m->approval = ApprovalFlow::approval((int) DB::table('accounting_journals')->where('id', $m->journal_id)->value('company_id'), 'journal', $m->journal_id);
 

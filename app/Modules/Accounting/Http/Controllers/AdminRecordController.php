@@ -22,11 +22,28 @@ class AdminRecordController
    $row=DB::table($tables[$type])->where('company_id',$company)->where('id',$id)->lockForUpdate()->first();abort_unless($row,404);
    if($type!=='signed-copy')abort_unless((int)$row->version===(int)$v['version'],409,'This record changed. Reopen it before continuing.');
    abort_if(DB::table('accounting_admin_record_history')->where('company_id',$company)->where('record_type',$type)->where('record_id',$id)->where('action','delete')->exists(),409,'This record has already been deleted.');
+   if($type==='journal'&&$v['action']==='delete'&&!$row->reversal_of){
+    $sourceType=null;$source=null;
+    foreach(['invoice'=>'accounting_invoices','payment'=>'accounting_payments'] as $candidate=>$table){
+     $source=DB::table($table)->where('company_id',$company)->where('journal_id',$id)->lockForUpdate()->first();
+     if($source){$sourceType=$candidate;break;}
+    }
+    if($source){
+     $snapshot=(array)$row;
+     $snapshot['lines']=DB::table('accounting_journal_lines')->where('company_id',$company)->where('journal_id',$id)->orderBy('position')->get()->map(fn($line)=>(array)$line)->all();
+     $snapshot['source_document']=['type'=>$sourceType,'id'=>$source->id];
+     $child=clone $r;$child->merge(['version'=>$source->version]);
+     $result=$this->action($child,$sourceType,$source->id);
+     DB::table('accounting_admin_record_history')->insert(['company_id'=>$company,'record_type'=>'journal','record_id'=>$id,'action'=>'delete','actor_id'=>$r->user()?->id,'reason'=>trim($v['reason']),'snapshot'=>json_encode($snapshot),'created_at'=>now()]);
+     Access::audit($r,$company,'Source-linked voucher deleted',$row->number,['journal_id'=>$id,'source_type'=>$sourceType,'source_id'=>$source->id,'reason'=>trim($v['reason'])]);
+     return ['message'=>'Voucher deleted through its linked '.($sourceType==='invoice'?'invoice':'payment').'. Outstanding balances and reports updated.','id'=>null];
+    }
+   }
    if($type==='journal'&&$row->reversal_of&&$v['action']==='delete'){
     Ledger::requireManual($company,(int)$row->reversal_of);
     $original=DB::table('accounting_journals')->where('company_id',$company)->where('id',$row->reversal_of)->lockForUpdate()->first();
     abort_unless($original&&$original->status==='reversed'&&$row->status==='posted',409,'Reopen this voucher before deleting it.');
-    foreach(['accounting_invoices','accounting_payments','accounting_imprest_movements','accounting_cash_custody','accounting_cash_basis_reviews'] as $linked){
+    foreach(['accounting_invoices','accounting_payments','accounting_imprest_movements','accounting_cash_custody_transfers','accounting_cash_basis_reviews'] as $linked){
      if(\Illuminate\Support\Facades\Schema::hasTable($linked))abort_if(DB::table($linked)->where('journal_id',$id)->exists(),422,'This entry has a linked transaction. Manage it from its source document.');
     }
     $snapshot=(array)$row;
@@ -120,7 +137,7 @@ class AdminRecordController
     }
    }
    DB::table('accounting_admin_record_history')->insert(['company_id'=>$company,'record_type'=>$type,'record_id'=>$id,'action'=>$v['action'],'actor_id'=>$r->user()?->id,'reason'=>trim($v['reason']),'snapshot'=>json_encode($snapshot),'created_at'=>now()]);
-   Access::audit($r,$company,'Super Admin record '.$v['action'],$row->number??$row->name??$row->original_name,['type'=>$type,'id'=>$id,'reason'=>trim($v['reason']),'replacement_id'=>$replacement]);
+   Access::audit($r,$company,'Super Admin record '.$v['action'],$row->number??$row->name??$row->original_name??('Record #'.$id),['type'=>$type,'id'=>$id,'reason'=>trim($v['reason']),'replacement_id'=>$replacement]);
    return ['message'=>$v['action']==='edit'?'Record ready for editing. Any previous posted amount was offset by a recorded reversal.':'Record removed from active records. History and any ledger reversal were retained.','id'=>$replacement,'context'=>$context];
   });
  }

@@ -61,7 +61,7 @@ class JournalController
             abort_if($old && \App\Modules\Accounting\Services\ImprestFunds::movement($old->id),422,'Imprest vouchers cannot be edited here. Cancel the non-posted voucher in Imprest / Petty Cash and create a replacement.');
             abort_if(DB::table('accounting_imprest_funds')->whereIn('account_id',array_column($v['lines'],'account_id'))->exists(),422,'Officer fund accounts can only be used through Imprest / Petty Cash.');
             if($old)\App\Modules\Accounting\Services\AdminRecordHistory::assertLive('journal',$company,$old->id);
-            if ($old) ApprovalFlow::ensureEditable($company, 'journal', $old->id);
+            if ($old && !($r->attributes->get('accounting_same_voucher_edit') && \App\Services\PlatformAccess::super($r))) ApprovalFlow::ensureEditable($company, 'journal', $old->id);
             foreach($v['lines'] as &$inputLine){
                 $account=DB::table('accounting_accounts')->where('company_id',$company)->where('id',$inputLine['account_id'])->first();
                 if($account&&in_array($account->account_type,['Receivable','Payable'],true)){

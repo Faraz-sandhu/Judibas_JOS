@@ -16,6 +16,7 @@ Route::get('/accounting', function (Request $r) {
 
 return app(PortalController::class)->index($r, 'accounts');
 });
+Route::get('/accounting/vouchers/bulk-print', [\App\Modules\Accounting\Http\Controllers\VoucherToolsController::class,'bulkPrint']);
 Route::get('/accounting/journals/{id}/print', [\App\Modules\Accounting\Http\Controllers\JournalController::class, 'printJournal'])->whereNumber('id');
 Route::get('/accounting/vouchers/{id}/print', [\App\Modules\Accounting\Http\Controllers\JournalController::class, 'printVoucher'])->whereNumber('id');
 Route::get('/accounting/invoices/{id}/print', [\App\Modules\Accounting\Http\Controllers\TradeController::class, 'printInvoice'])->whereNumber('id');
@@ -31,6 +32,9 @@ Route::prefix('accounting/api')->middleware(\App\Modules\Accounting\Http\Middlew
     Route::post('realtime/auth', [\App\Modules\Accounting\Http\Controllers\WorkspaceRealtimeController::class, 'auth']);
     Route::get('report-parties',[\App\Modules\Accounting\Http\Controllers\FinancialReportsController::class,'parties']);
     Route::get('chart-export',[ChartOfAccountsController::class,'export']);
+    Route::post('journals/{id}/mark',[\App\Modules\Accounting\Http\Controllers\VoucherToolsController::class,'mark'])->whereNumber('id');
+    Route::get('journals/{id}/logs',[\App\Modules\Accounting\Http\Controllers\VoucherToolsController::class,'logs'])->whereNumber('id');
+    Route::post('journals/{id}/correct',[\App\Modules\Accounting\Http\Controllers\VoucherToolsController::class,'correct'])->whereNumber('id');
     Route::get('journal-parties',[\App\Modules\Accounting\Http\Controllers\JournalController::class,'parties']);
     Route::get('items',[\App\Modules\Accounting\Http\Controllers\ItemController::class,'index']);
     Route::post('items',[\App\Modules\Accounting\Http\Controllers\ItemController::class,'save']);

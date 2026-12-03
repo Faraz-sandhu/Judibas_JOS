@@ -42,6 +42,7 @@ class ActivityNotifications
         }
         $title=['Approval post'=>'Document posted','Approval return'=>'Returned for correction','Approval withdraw'=>'Approval withdrawn','Approval approve'=>'Approval forwarded','CEO-signed voucher copy attached'=>'CEO-signed copy attached'][$action]??$action;
         $id=DB::table('accounting_activity_notifications')->insertGetId(['company_id'=>$company,'audit_id'=>$audit,'actor_key'=>self::viewer($r),'actor_name'=>$actor,'title'=>$title,'subject'=>$display,'section'=>$section,'created_at'=>now()]);
-        DB::afterCommit(function()use($company,$id){try{event(new ActivityChanged($company,$id));}catch(\Throwable $e){report($e);}});
+        $voucherMark=$journal&&in_array($action,['Voucher marked red','Voucher red mark removed'],true)?['journal_id'=>$journal->id,'marked'=>$action==='Voucher marked red']:null;
+        DB::afterCommit(function()use($company,$id,$voucherMark){try{event(new ActivityChanged($company,$id,$voucherMark));}catch(\Throwable $e){report($e);}});
     }
 }

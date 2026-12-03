@@ -1,7 +1,7 @@
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
 
-export function connectAccountingNotifications(csrf:()=>string,onChange:(event?:{company_id?:number})=>void,onState:(state:string)=>void,base='/accounting/api/notifications/realtime'){
+export function connectAccountingNotifications(csrf:()=>string,onChange:(event?:{company_id?:number;voucher_mark?:{journal_id:number;marked:boolean}})=>void,onState:(state:string)=>void,base='/accounting/api/notifications/realtime'){
  let closed=false,echo:Echo<any>|undefined;
  onState('connecting');
  void fetch(base+'/config',{headers:{Accept:'application/json'}}).then(async r=>{
@@ -13,7 +13,7 @@ export function connectAccountingNotifications(csrf:()=>string,onChange:(event?:
   });
   echo=new Echo({broadcaster:c.provider,client});
   client.connection.bind('state_change',({current}:{current:string})=>{if(!closed)onState(current==='connected'?'connecting':['failed','unavailable'].includes(current)?'unavailable':'reconnecting');});
-  for(const channel of c.channels)echo.private(channel).listen('.accounting.activity',(event:{company_id?:number})=>{if(!closed)onChange(event);}).subscribed(()=>{if(!closed){onState('live');onChange();}}).error(()=>{if(!closed)onState('unavailable');});
+  for(const channel of c.channels)echo.private(channel).listen('.accounting.activity',(event:{company_id?:number;voucher_mark?:{journal_id:number;marked:boolean}})=>{if(!closed)onChange(event);}).subscribed(()=>{if(!closed){onState('live');onChange();}}).error(()=>{if(!closed)onState('unavailable');});
  }).catch(()=>{if(!closed)onState('unavailable');});
  return ()=>{closed=true;echo?.disconnect();};
 }
