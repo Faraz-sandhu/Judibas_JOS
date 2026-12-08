@@ -36,6 +36,8 @@ Route::prefix('accounting/api')->middleware(\App\Modules\Accounting\Http\Middlew
     Route::get('journals/{id}/logs',[\App\Modules\Accounting\Http\Controllers\VoucherToolsController::class,'logs'])->whereNumber('id');
     Route::post('journals/{id}/correct',[\App\Modules\Accounting\Http\Controllers\VoucherToolsController::class,'correct'])->whereNumber('id');
     Route::get('journal-parties',[\App\Modules\Accounting\Http\Controllers\JournalController::class,'parties']);
+    Route::get('budget',[\App\Modules\Accounting\Http\Controllers\BudgetController::class,'index']);
+    Route::post('budget',[\App\Modules\Accounting\Http\Controllers\BudgetController::class,'save']);
     Route::get('items',[\App\Modules\Accounting\Http\Controllers\ItemController::class,'index']);
     Route::post('items',[\App\Modules\Accounting\Http\Controllers\ItemController::class,'save']);
     Route::get('cheques', [\App\Modules\Accounting\Http\Controllers\ChequeController::class,'index']);

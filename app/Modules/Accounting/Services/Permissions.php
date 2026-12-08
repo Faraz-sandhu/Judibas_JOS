@@ -11,6 +11,7 @@ class Permissions
     public static function catalog(): array
     {
         $groups = [
+            'budget'=>['Budget',['view','manage']],
             'items'=>['Items & Services',['view','create','update']],
             'cheques'=>['Cheque Register / PDC',['view','create','manage','clear','bounce']],
             'imprest' => ['Imprest / Petty Cash', ['view','create','manage','post']],
