@@ -9,6 +9,7 @@ class UserProductAccess
   'product_slugs'=>'required|array|min:1','product_slugs.*'=>['required','string','distinct',Rule::in(array_column(config('judibas.products'),'slug'))],
   'company_ids'=>'present|array|max:100','company_ids.*'=>'integer|distinct|exists:communication_companies,id',
   'product_company_ids'=>'sometimes|array|max:30','product_company_ids.*'=>'array|max:100','product_company_ids.*.*'=>'integer|exists:communication_companies,id',
+  'ims_role'=>'sometimes|in:viewer,operator,admin',
   'accounting_role'=>['sometimes','string',Rule::exists('accounting_roles','slug')->where('active',true)],
   'daymark_active'=>'sometimes|boolean',
   'daymark_company_id'=>'sometimes|nullable|integer|exists:communication_companies,id',
@@ -32,9 +33,10 @@ class UserProductAccess
    if(array_diff(array_keys($map),$v['product_slugs'])||array_diff($v['product_slugs'],array_keys($map)))throw \Illuminate\Validation\ValidationException::withMessages(['product_company_ids'=>'Configure company access separately for every selected product.']);
    $union=array_values(array_unique(array_merge([], ...array_values($map))));
    if(array_diff($union,$v['company_ids'])||array_diff($v['company_ids'],$union))throw \Illuminate\Validation\ValidationException::withMessages(['company_ids'=>'Company memberships must match the selected product assignments.']);
-   foreach(['communication','projects','accounts','canteen','cv-bank','daymark'] as $slug)if(in_array($slug,$v['product_slugs'])&&!count($map[$slug]))throw \Illuminate\Validation\ValidationException::withMessages(['product_company_ids.'.$slug=>'Select at least one company for this product.']);
+   foreach(['communication','projects','accounts','canteen','cv-bank','daymark','inventory'] as $slug)if(in_array($slug,$v['product_slugs'])&&!count($map[$slug]))throw \Illuminate\Validation\ValidationException::withMessages(['product_company_ids.'.$slug=>'Select at least one company for this product.']);
    \App\Services\ProductCatalogue::validateInvitationCompanies($v);
   }
+  if(in_array('inventory',$v['product_slugs'])&&!count(ProductCompanyAccess::selection($v,'inventory')))throw \Illuminate\Validation\ValidationException::withMessages(['company_ids'=>'Select at least one company for IMS.']);
   $pmsCompanies=ProductCompanyAccess::selection($v,'projects');$commCompanies=ProductCompanyAccess::selection($v,'communication');$canteenCompanies=ProductCompanyAccess::selection($v,'canteen');
   \App\Modules\Daymark\Services\Access::validateSelection(array_replace($v,['company_ids'=>ProductCompanyAccess::selection($v,'daymark')]));
   if(in_array('accounts',$v['product_slugs'])&&isset($v['accounting_role'])&&!DB::table('accounting_roles')->where('slug',$v['accounting_role'])->where('active',true)->exists())throw \Illuminate\Validation\ValidationException::withMessages(['accounting_role'=>'Choose an active Accounting role.']);
@@ -81,6 +83,7 @@ class UserProductAccess
    if(!$existing)DB::table('canteen_profiles')->insert($changes+['user_id'=>$user->id,'company_id'=>$company,'role'=>'employee','eligible'=>true,'created_at'=>now()]);else DB::table('canteen_profiles')->where('id',$existing->id)->update($changes);
    if(request()->hasSession()&&(!$existing||isset($changes['role'])&&$existing->role!==$changes['role']||array_key_exists('level_id',$changes)&&$existing->level_id!=$changes['level_id']))\App\Modules\Canteen\Services\CanteenAccess::audit(request(),$company,'employee.access-assigned',['user_id'=>$user->id,'previous_role'=>$existing->role??null,'role'=>$changes['role']??$existing->role??'employee','previous_level_id'=>$existing->level_id??null,'level_id'=>array_key_exists('level_id',$changes)?$changes['level_id']:($existing->level_id??null)]);
   }
+  if(in_array('inventory',$slugs))foreach(ProductCompanyAccess::selection($v,'inventory') as $company){$old=DB::table('ims_members')->where('company_id',$company)->where('user_id',$user->id)->first();DB::table('ims_members')->updateOrInsert(['company_id'=>$company,'user_id'=>$user->id],['role'=>$v['ims_role']??$old?->role??'viewer']);}
   if(in_array('accounts',$slugs)&&!$user->judibas_administrator){$role=$v['accounting_role']??DB::table('accounting_members')->where('user_id',$user->id)->value('role')??'viewer';DB::table('accounting_members')->updateOrInsert(['user_id'=>$user->id],['role'=>$role,'updated_at'=>now()]);}
   if(in_array('daymark',$slugs)&&!$user->judibas_administrator)\App\Modules\Daymark\Services\Access::sync($user,array_replace($v,['product_slugs'=>$slugs,'company_ids'=>ProductCompanyAccess::selection($v,'daymark')]));
   if(in_array('projects',$slugs)) {

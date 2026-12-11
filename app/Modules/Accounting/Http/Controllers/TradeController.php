@@ -71,6 +71,7 @@ class TradeController
         Access::company($r, $company, ($v['kind']==='sale'?'sales':'purchases').($r->filled('id')?'.update':'.create'));
         $id = DB::transaction(function () use ($r, $v, $company) {
             Ledger::lock($company);
+            if(!empty($v['id'])&&\Illuminate\Support\Facades\Schema::hasTable('ims_receipt_bills')&&DB::table('ims_receipt_bills')->where('company_id',$company)->where('invoice_id',$v['id'])->exists())$r->attributes->set('ims_goods_receipt_bill',true);
             Ledger::checkDate(Ledger::book($company), $v['posting_date'], false, $r);
             $sale = $v['kind'] === 'sale';
             $party = DB::table('accounting_parties')->where('company_id', $company)->where('id', $v['party_id'])->where('kind', $sale ? 'customer' : 'supplier')->where('active', true)->first();
@@ -87,7 +88,7 @@ class TradeController
             foreach ($v['lines'] as $line) {
                 $item=null;if(!empty($line['item_id'])){$item=DB::table('accounting_items')->where('company_id',$company)->where('id',$line['item_id'])->where('active',true)->where($sale?'sellable':'purchasable',true)->first();abort_unless($item,422,'Choose an active item enabled for this invoice in this company.');}
 
-                $account = Trade::account($company, $line['account_id'], [], $sale ? ['Income'] : ['Expense', 'Asset']);
+                $account = Trade::account($company, $line['account_id'], [], $sale ? ['Income'] : ($r->attributes->get('ims_goods_receipt_bill')?['Expense','Asset','Liability']:['Expense','Asset']));
                 abort_if(in_array($account->account_type, ['Receivable', 'Payable', 'Cash', 'Bank']), 422, 'Invoice lines need income, expense or non-cash asset accounts.');
                 $qty = Ledger::minor($line['quantity']);$rate = Ledger::minor($line['rate']);
                 abort_unless($qty > 0 && $qty <= 10000000 && $rate > 0 && $rate <= intdiv(PHP_INT_MAX - 50, $qty), 422, 'Enter a valid positive quantity and rate.');
@@ -100,6 +101,7 @@ class TradeController
             $subtotal=$net;
             $discountType=$v['discount_type']??'fixed';$discountValue=Ledger::money(Ledger::minor($v['discount_value']??'0.00'));
             $discount=\App\Modules\Accounting\Services\InvoiceDiscount::apply($lines,$subtotal,$discountType,$discountValue);$net-=$discount;
+            abort_if($r->attributes->get('ims_goods_receipt_bill')&&$discount>0,422,'Receipt-matched bills cannot change the received cost through discounts. Review a separate price adjustment.');
             $taxRate = Ledger::minor($v['tax_percent']);
             abort_if($taxRate > 10000 || $net > Ledger::MAX_MINOR, 422, 'The invoice total or tax percentage exceeds the supported limit.');
             $tax = intdiv($net * $taxRate + 5000, 10000);
@@ -120,6 +122,12 @@ class TradeController
             abort_if($tax<0,422,'Invoice rounding requires adjusting the lines.');
             $values = ['discount_type'=>$discountType,'discount_value'=>$discountValue,'foreign_discount_minor'=>$discount,'discount_minor'=>$baseSubtotal-$baseNet,'subtotal_minor'=>$baseSubtotal,'foreign_subtotal_minor'=>$subtotal]+$fx+['foreign_net_minor'=>$foreignNet,'foreign_tax_minor'=>$foreignTax,'foreign_total_minor'=>$foreignTotal]+['prepared_by' => $r->user()?->id, 'party_details' => json_encode(collect((array) $party)->only(['email', 'phone', 'address', 'tax_number'])->all()), 'company_name' => DB::table('communication_companies')->where('id', $company)->value('name'), 'party_id' => $party->id, 'party_name' => $party->name, 'kind' => $v['kind'], 'posting_date' => $v['posting_date'], 'due_date' => $v['due_date'], 'control_account_id' => $v['control_account_id'], 'tax_account_id' => $taxRate ? $v['tax_account_id'] : null, 'tax_label' => $taxRate ? $v['tax_label'] : null, 'tax_basis_points' => $taxRate, 'net_minor' => $net, 'tax_minor' => $tax, 'total_minor' => $net + $tax, 'reference' => $v['reference'] ?? null, 'notes' => $v['notes'] ?? null, 'lines' => json_encode($lines)];
             if ($old) {
+                $imsOrder=\Illuminate\Support\Facades\Schema::hasTable('ims_store_orders')?DB::table('ims_store_orders')->where('company_id',$company)->where('invoice_id',$old->id)->first():null;
+                if($imsOrder||$r->attributes->get('ims_goods_receipt_bill')){
+                    $fields=$imsOrder?['item_id','quantity','rate']:['item_id','quantity','rate','account_id'];
+                    $shape=fn($rows)=>array_map(fn($line)=>array_intersect_key($line,array_flip($fields)),$rows);
+                    abort_unless((int)$values['party_id']===(int)$old->party_id&&$fx['currency']===$old->currency&&$fx['exchange_rate']===$old->exchange_rate&&$shape($lines)===$shape(json_decode($old->lines,true)),422,'IMS-linked invoice items, quantities, rates, currency and contact must match their source order or receipt.');
+                }
                 $sourceOrder=DB::table('accounting_intercompany_orders')->where($sale?'sales_invoice_id':'purchase_invoice_id',$old->id)->first();
                 if($sourceOrder){
                     abort_if($discount>0,422,'Revise the linked order before applying an additional invoice discount.');
@@ -170,12 +178,13 @@ class TradeController
             ApprovalFlow::requirePosting($r,$company,'invoice',$id,$i->version);
             \App\Modules\Accounting\Services\AdminRecordHistory::assertLive('invoice',$company,$i->id);
             abort_unless($i->status === 'draft' && $i->version === (int) $v['version'], 409, 'Reopen the latest draft before posting.');
+            if($i->kind==='sale'&&\Illuminate\Support\Facades\Schema::hasTable('ims_store_orders'))abort_if(DB::table('ims_store_orders')->where('company_id',$company)->where('invoice_id',$id)->where('status','returned')->exists(),422,'This IMS shipment was returned. Resolve the return before posting its sales invoice.');
             $sale = $i->kind === 'sale';
             abort_unless(DB::table('accounting_parties')->where('id', $i->party_id)->where('active', true)->exists(), 422, 'The customer or supplier is inactive.');
             Trade::account($company, $i->control_account_id, [$sale ? 'Receivable' : 'Payable']);
             $lines = [['account_id' => $i->control_account_id, 'party_id' => $i->party_id, 'debit_minor' => $sale ? $i->total_minor : 0, 'credit_minor' => $sale ? 0 : $i->total_minor]];
             foreach (json_decode($i->lines, true) as $line) {
-                Trade::account($company, $line['account_id'], [], $sale ? ['Income'] : ['Asset', 'Expense']);
+                Trade::account($company, $line['account_id'], [], $sale ? ['Income'] : ((\Illuminate\Support\Facades\Schema::hasTable('ims_receipt_bills')&&DB::table('ims_receipt_bills')->where('company_id',$company)->where('invoice_id',$id)->exists())?['Asset','Expense','Liability']:['Asset','Expense']));
                 $lines[] = ['account_id' => $line['account_id'], 'description' => $line['description'], 'debit_minor' => $sale ? 0 : $line['amount_minor'], 'credit_minor' => $sale ? $line['amount_minor'] : 0];
             }
             if ($i->tax_minor > 0) {

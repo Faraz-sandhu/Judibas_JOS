@@ -1,0 +1,12 @@
+<?php
+namespace App\Modules\Ims\Http\Controllers;
+use App\Modules\Ims\Services\Access;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+class CategoryController {
+ public function save(Request $r,?int $id=null){$c=Access::company($r);Access::write($r,$c,true);$v=$r->validate(['name'=>'required|string|max:100|not_regex:/\//','parent_id'=>'nullable|integer','active'=>'required|boolean']);
+ return DB::transaction(function()use($c,$id,$v){DB::table('communication_companies')->where('id',$c)->lockForUpdate()->first();$old=$id?DB::table('ims_categories')->where('company_id',$c)->find($id):null;abort_if($id&&!$old,404);$parent=!empty($v['parent_id'])?DB::table('ims_categories')->where('company_id',$c)->find($v['parent_id']):null;abort_if(!empty($v['parent_id'])&&!$parent,422,'Choose a parent category from this company.');
+ $all=DB::table('ims_categories')->where('company_id',$c)->get();$desc=$old?$all->filter(fn($x)=>$x->id===$old->id||str_starts_with($x->path,$old->path.' / ')):collect();abort_if($parent&&$desc->contains('id',$parent->id),422,'A category cannot be moved inside itself.');abort_if($parent&&!$parent->active,422,'Choose an active parent category.');$name=trim($v['name']);abort_if(!$name,422,'Enter a category name.');$path=$parent?$parent->path.' / '.$name:$name;abort_if(mb_strlen($path)>500,422,'Category hierarchy is too long.');abort_if($all->contains(fn($x)=>$x->path===$path&&$x->id!==$id),422,'This category already exists.');
+ if($old){foreach($desc as $row){$next=$path.substr($row->path,strlen($old->path));abort_if(mb_strlen($next)>500,422,'Category hierarchy is too long.');abort_if($all->contains(fn($x)=>$x->path===$next&&!$desc->contains('id',$x->id)),422,'The move conflicts with an existing category.');DB::table('ims_categories')->where('id',$row->id)->update(['path'=>'__moving_'.$row->id]);}foreach($desc as $row){$next=$path.substr($row->path,strlen($old->path));DB::table('ims_items')->where('company_id',$c)->where('category_path',$row->path)->update(['category_path'=>$next,'updated_at'=>now()]);$changes=['path'=>$next,'updated_at'=>now()];if($row->id===$old->id)$changes+=['name'=>$name,'parent_id'=>$parent?->id,'active'=>$v['active']];elseif(!$v['active'])$changes['active']=false;DB::table('ims_categories')->where('id',$row->id)->update($changes);}}else $id=DB::table('ims_categories')->insertGetId(['company_id'=>$c,'name'=>$name,'parent_id'=>$parent?->id,'path'=>$path,'active'=>$v['active'],'created_at'=>now(),'updated_at'=>now()]);
+ return ['id'=>$id,'message'=>'Category saved.'];});}
+}

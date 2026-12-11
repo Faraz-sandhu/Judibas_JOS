@@ -13,7 +13,7 @@ class ApplicationSecurity
     {
         // Signalling and presence have separate limits and must stay responsive.
         $protectedWrite = ! $request->isMethodSafe()
-            && $request->is('pms/api/*', 'accounting/api/*', 'daymark/api/*', 'focus-to-do/api/*', 'admin/*', 'cv-bank/*')
+            && $request->is('ims/api/*', 'pms/api/*', 'accounting/api/*', 'daymark/api/*', 'focus-to-do/api/*', 'admin/*', 'cv-bank/*')
             && ! $request->is('*/realtime/auth', '*/notifications/realtime/auth');
 
         $protectedExport = $request->isMethod('GET') && (

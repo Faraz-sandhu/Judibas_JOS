@@ -20,6 +20,7 @@ class ResetAccountingCompany extends Command {
    $dump=$this->option('backup');if(!$dump||!is_readable($dump)||filesize($dump)<1024)throw new \RuntimeException('A readable full custom-format PostgreSQL backup is required.');
    $f=fopen($dump,'rb');$magic=fread($f,5);fclose($f);if($magic!=='PGDMP')throw new \RuntimeException('Expected pg_dump -Fc custom-format backup.');
    $this->info('Backup SHA256: '.hash_file('sha256',$dump));
+   foreach(['ims_accounting_settings','ims_store_orders','ims_stock_journals','ims_receipt_bills'] as $linkedTable)if(\Illuminate\Support\Facades\Schema::hasTable($linkedTable)&&DB::table($linkedTable)->where('company_id',$id)->exists())throw new \RuntimeException('This company has IMS Accounting links. Review a coordinated stock/accounting reset first; no deletion performed.');
    DB::transaction(function()use($id,$company){
    // Stop competing Accounting writers while checking, snapshotting and resetting.
    DB::statement('SET LOCAL lock_timeout = \'10s\'');

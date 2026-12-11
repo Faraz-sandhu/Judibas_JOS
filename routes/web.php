@@ -182,3 +182,6 @@ Route::post('/communication/api/conversations/{id}/key-recovery', [\App\Http\Con
 
 Route::post('/communication/api/conversations/{id}/protection/rotate', [\App\Http\Controllers\CommunicationProtectionController::class, 'rotate'])->whereNumber('id')->middleware('throttle:5,1');
 Route::get('/communication/api/conversations/{id}/protection/history/{key}', [\App\Http\Controllers\CommunicationProtectionController::class, 'history'])->whereNumber('id')->whereUuid('key');
+
+
+require __DIR__.'/ims.php';

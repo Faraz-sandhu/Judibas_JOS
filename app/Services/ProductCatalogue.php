@@ -20,6 +20,7 @@ class ProductCatalogue
                 ->pluck('id')->map(fn ($id) => (int) $id)->values()->all();
         }
 
+        if(collect(config('product-catalogue.groups'))->contains('id','ecommerce'))$scopes['inventory']= $companies->filter(fn ($c)=>in_array($c->name, \App\Modules\Ims\Services\Access::names(),true))->pluck('id')->map(fn($id)=>(int)$id)->all();
         return $scopes;
     }
 
@@ -66,7 +67,12 @@ class ProductCatalogue
         $companies = $companies->get(['id', 'name'])->keyBy(fn ($c) => strtolower($c->name));
         $allowed = collect($products)->keyBy('slug');
         $groups = [];
-        foreach (config('product-catalogue.groups') as $definition) {
+        $definitions=[];
+        foreach(config('product-catalogue.groups') as $entry){
+            $definitions[]=$entry;
+            if($entry['id']==='ecommerce')$definitions[]=['id'=>'ims','name'=>'Inventory Management System (IMS)','slug'=>'inventory','description'=>'Stock, purchasing and warehouse management','planned'=>false,'companies'=>$entry['companies']];
+        }
+        foreach ($definitions as $definition) {
             if (! $allowed->has($definition['slug']) && ! ($admin && $definition['planned'])) {
                 continue;
             }
@@ -85,12 +91,12 @@ class ProductCatalogue
                 if (! $definition['planned'] && $definition['slug'] === 'projects') {
                     $href = CompanyWorkspace::url('pms',$company->id);
                 }
+                if(!$definition['planned']&&$definition['slug']==='inventory')$href='/ims?company_id='.$company->id;
                 $items[] = ['name' => $company->name, 'href' => $href];
             }
             $all = $external ?: (! $definition['planned'] ? ($definition['slug'] === 'accounts' ? ($admin ? '/accounting/all?workspace_group='.$definition['id'] : '/accounting?workspace_group='.$definition['id']) : '/pms/all') : null);
-            if (! $admin && ! count($items)) {
-                continue;
-            }
+            if($definition['slug']==='inventory')$all=null;
+            if(!$admin&&!count($items))continue;
             $groups[] = ['id' => $definition['id'], 'name' => $definition['name'], 'slug' => $definition['slug'], 'description' => $definition['description'], 'planned' => $definition['planned'] && !$external, 'externalUrl' => $external, 'companies' => $items, 'allHref' => $all];
         }
 
