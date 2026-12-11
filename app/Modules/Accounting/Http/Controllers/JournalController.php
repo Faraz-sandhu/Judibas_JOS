@@ -20,7 +20,8 @@ class JournalController
 
     public function index(Request $r)
     {
-        $v = $r->validate(['company_id' => 'required|integer', 'id' => 'nullable|integer', 'page' => 'nullable|integer|min:1', 'per_page' => 'nullable|integer|in:15,50,100,500,1000', 'mark'=>'nullable|in:marked,unmarked', 'status' => 'nullable|in:draft,posted,reversed', 'search' => 'nullable|string|max:150', 'vouchers'=>'sometimes|boolean', 'kind' => 'nullable|in:cash_receipt,cash_payment,bank_receipt,bank_payment,expense,income,contra']);
+        $v = $r->validate(['company_id' => 'required|integer', 'id' => 'nullable|integer', 'page' => 'nullable|integer|min:1', 'per_page' => 'nullable|integer|in:15,50,100,500,1000', 'from'=>'nullable|date_format:Y-m-d', 'to'=>'nullable|date_format:Y-m-d', 'mark'=>'nullable|in:marked,unmarked', 'status' => 'nullable|in:draft,posted,reversed', 'search' => 'nullable|string|max:150', 'vouchers'=>'sometimes|boolean', 'kind' => 'nullable|in:cash_receipt,cash_payment,bank_receipt,bank_payment,expense,income,contra']);
+        abort_if(!empty($v['from'])&&!empty($v['to'])&&$v['to']<$v['from'],422,'End date must be on or after start date.');
         $company = (int) $v['company_id'];
         Access::company($r, $company);
         $kind = ! empty($v['id']) ? DB::table('accounting_journals')->where('company_id', $company)->where('id', $v['id'])->value('kind') : ($v['kind'] ?? 'general');
@@ -35,6 +36,7 @@ class JournalController
             $q=DB::table('accounting_journals')->where('company_id',$company)->whereIn('kind',$allowed)->when($v['kind']??null,fn($q,$k)=>$q->where('kind',$k))->when($v['status']??null,fn($q,$s)=>$q->where('status',$s))->when($v['search']??null,fn($q,$s)=>$q->where(fn($q)=>$q->where('number','ilike','%'.$s.'%')->orWhere('reference','ilike','%'.$s.'%')->orWhere('voucher_person','ilike','%'.$s.'%')));
         }
         if (\App\Modules\Accounting\Services\ImprestFunds::restricted($r)) $q->whereIn('id',DB::table('accounting_imprest_movements as m')->join('accounting_imprest_funds as f','f.id','=','m.fund_id')->where('f.company_id',$company)->where('f.user_id',$r->user()->id)->select('m.journal_id'));
+        $q->when($v['from']??null,fn($q,$date)=>$q->where('posting_date','>=',$date))->when($v['to']??null,fn($q,$date)=>$q->where('posting_date','<=',$date));
         $q->whereNotIn('id',\App\Modules\Accounting\Services\AdminRecordHistory::removed('journal',$company));
         if(!empty($v['mark'])){
             $marked=DB::table('accounting_voucher_marks')->where('company_id',$company)->where('marked',true)->select('journal_id');
