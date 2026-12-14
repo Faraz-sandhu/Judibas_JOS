@@ -16,7 +16,7 @@ Route::get('/accounting', function (Request $r) {
 
 return app(PortalController::class)->index($r, 'accounts');
 });
-Route::get('/accounting/vouchers/bulk-print', [\App\Modules\Accounting\Http\Controllers\VoucherToolsController::class,'bulkPrint']);
+Route::match(['get','post'],'/accounting/vouchers/bulk-print', [\App\Modules\Accounting\Http\Controllers\VoucherToolsController::class,'bulkPrint']);
 Route::get('/accounting/journals/{id}/print', [\App\Modules\Accounting\Http\Controllers\JournalController::class, 'printJournal'])->whereNumber('id');
 Route::get('/accounting/vouchers/{id}/print', [\App\Modules\Accounting\Http\Controllers\JournalController::class, 'printVoucher'])->whereNumber('id');
 Route::get('/accounting/invoices/{id}/print', [\App\Modules\Accounting\Http\Controllers\TradeController::class, 'printInvoice'])->whereNumber('id');

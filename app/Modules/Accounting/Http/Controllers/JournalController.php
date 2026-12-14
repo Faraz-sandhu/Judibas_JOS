@@ -20,7 +20,7 @@ class JournalController
 
     public function index(Request $r)
     {
-        $v = $r->validate(['company_id' => 'required|integer', 'id' => 'nullable|integer', 'page' => 'nullable|integer|min:1', 'per_page' => 'nullable|integer|in:15,50,100,500,1000', 'from'=>'nullable|date_format:Y-m-d', 'to'=>'nullable|date_format:Y-m-d', 'mark'=>'nullable|in:marked,unmarked', 'status' => 'nullable|in:draft,posted,reversed', 'search' => 'nullable|string|max:150', 'vouchers'=>'sometimes|boolean', 'kind' => 'nullable|in:cash_receipt,cash_payment,bank_receipt,bank_payment,expense,income,contra']);
+        $v = $r->validate(['company_id' => 'required|integer', 'id' => 'nullable|integer', 'page' => 'nullable|integer|min:1', 'per_page' => 'nullable|integer|in:15,50,100,500,1000', 'from'=>'nullable|date_format:Y-m-d', 'to'=>'nullable|date_format:Y-m-d', 'print_selection'=>'sometimes|boolean', 'mark'=>'nullable|in:marked,unmarked', 'status' => 'nullable|in:draft,posted,reversed', 'search' => 'nullable|string|max:150', 'vouchers'=>'sometimes|boolean', 'kind' => 'nullable|in:cash_receipt,cash_payment,bank_receipt,bank_payment,expense,income,contra']);
         abort_if(!empty($v['from'])&&!empty($v['to'])&&$v['to']<$v['from'],422,'End date must be on or after start date.');
         $company = (int) $v['company_id'];
         Access::company($r, $company);
@@ -41,6 +41,15 @@ class JournalController
         if(!empty($v['mark'])){
             $marked=DB::table('accounting_voucher_marks')->where('company_id',$company)->where('marked',true)->select('journal_id');
             if($v['mark']==='marked')$q->whereIn('id',$marked);else $q->whereNotIn('id',$marked);
+        }
+        if($r->boolean('print_selection')){
+            $printKinds=array_values(array_filter(['general','opening','reversal',...array_keys(VoucherTypes::TYPES)],fn($kind)=>Permissions::can($r,Permissions::journalGroup($kind).'.print')));
+            $q->whereIn('kind',$printKinds);
+            $count=(clone $q)->count();
+            abort_if($count>1000,422,'More than 1000 matching vouchers. Narrow the date range or search before printing.');
+            $items=$q->orderByDesc('posting_date')->orderByDesc('id')->get();
+            $totals=DB::table('accounting_journal_lines')->where('company_id',$company)->whereIn('journal_id',$items->pluck('id'))->groupBy('journal_id')->selectRaw('journal_id,SUM(debit_minor) as total')->pluck('total','journal_id');
+            return ['entries'=>$items->map(fn($j)=>(array)$j+['total'=>Ledger::money((int)($totals[$j->id]??0))])];
         }
         $rows = $q->orderByDesc('posting_date')->orderByDesc('id')->paginate((int) ($v['per_page'] ?? 50));
         $rows->setCollection($rows->getCollection()->map(fn ($j) => Ledger::document($company, $j->id)));

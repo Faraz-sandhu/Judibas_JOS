@@ -23,7 +23,8 @@ class VoucherToolsController {
   return DB::query()->fromSub($audits->unionAll($approvals),'activity')->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->through(function($entry){$entry->details=json_decode($entry->details,true);return $entry;});
  }
  public function bulkPrint(Request $r){
-  $v=$r->validate(['company_id'=>'required|integer','ids'=>'required|array|min:1|max:100','ids.*'=>'integer|distinct']);$company=(int)$v['company_id'];Access::company($r,$company);
+   if($r->has('ids_json')){$r->validate(['ids_json'=>'required|string|max:20000']);$r->merge(['ids'=>json_decode($r->input('ids_json'),true)]);}
+  $v=$r->validate(['company_id'=>'required|integer','ids'=>'required|array|min:1|max:1000','ids.*'=>'integer|distinct']);$company=(int)$v['company_id'];Access::company($r,$company);
   return DB::transaction(function()use($r,$v,$company){$journals=[];foreach($v['ids'] as $id){$j=$this->document($r,(int)$id);Permissions::require($r,Permissions::journalGroup($j['kind']).'.print');AdminRecordHistory::assertLive('journal',$company,(int)$id);$journals[]=$j;Access::audit($r,$company,'Voucher bulk print opened',$j['number'],['journal_id'=>$id]);}
    return response()->view('accounting.bulk-vouchers',['journals'=>$journals,'company'=>DB::table('communication_companies')->find($company),'book'=>Ledger::book($company)])->header('Cache-Control','private, no-store');});
  }
