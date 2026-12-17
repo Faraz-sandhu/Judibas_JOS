@@ -174,7 +174,7 @@ class ProjectController extends Controller
         };
 
         // $projectsQuery = Projects::with(['users'])->withCount('users','tasks');
-        $projectsQuery = Projects::where('is_general', false)->with(['users.roles'])
+        $projectsQuery = Projects::where('is_general', false)->with(['users.roles','company:id,name','client:id,name'])
             ->withCount([
                 'users',
                 'tasks' => $visibleTasks,
@@ -217,7 +217,7 @@ class ProjectController extends Controller
         if($request->filled('client'))$projectsQuery->where('client_id',$request->integer('client'));
         $projects = $projectsQuery->get();
 
-        $filteredUsersQuery = User::with('roles');
+        $filteredUsersQuery = User::with('roles')->where(function($q){\App\Modules\Pms\Services\PmsCompanyContext::users($q);});
         switch (true) {
             case $user->hasRole('admin'):
                 $filteredUsersQuery->whereHas('roles', fn ($query) => $query->whereIn('role_key', ['project_manager', 'team_leader']));
@@ -251,10 +251,29 @@ class ProjectController extends Controller
         return view('dashboard.projects.index', compact('projects', 'filteredUsers', 'approvedProjects', 'pendingProjects', 'rejectedProjects', 'availableWorkflows', 'companies', 'clients', 'departments'));
     }
 
+    private function projectAssignees(User $actor,Projects $project): Builder
+    {
+        $roles=$actor->hasRole('admin')?['project_manager','team_leader']:($actor->hasRole('project_manager')?['team_leader']:[]);
+        abort_unless($actor->hasRole('admin')||$actor->hasRole('project_manager')||$actor->hasRole('team_leader'),403);
+        return User::with(['roles','departments'])->where('status',1)->where('is_active',true)
+            ->whereIn('users.id',DB::table('user_product_access')->where('product_slug','projects')->select('user_id'))
+            ->where(function($q)use($project){\App\Modules\Pms\Services\PmsVisibility::assignees($q,$project->company_id);})
+            ->when($roles,fn($q)=>$q->whereHas('roles',fn($r)=>$r->whereIn('role_key',$roles)))
+            ->when(!$roles,fn($q)=>$q->whereDoesntHave('roles',fn($r)=>$r->where('role_key','admin')));
+    }
+
+    public function assigneeOptions(Projects $project)
+    {
+        PmsAccess::requirePermission(request(),'project-assign');
+        abort_unless(Auth::user()->hasRole('admin')||$project->approval==='approved',422,'Approve the project before assigning members.');
+        return response()->json(['users'=>$this->projectAssignees(Auth::user(),$project)->orderBy('name')->get()]);
+    }
+
     public function assignProjectToTeamLeaderAndMembers(Request $request)
     {
         PmsAccess::requirePermission(request(), 'project-assign');
-        $userId = explode(',', $request->userId);
+        $request->validate(['projectId'=>'required|integer|exists:pms_projects,id','userId'=>['required','regex:/^\d+(,\d+)*$/']]);
+        $userId = array_values(array_unique(array_map('intval',explode(',',(string)$request->userId))));
         $user = Auth::user();
         $project = Projects::findOrFail($request->projectId);
 
@@ -266,7 +285,7 @@ class ProjectController extends Controller
             return response()->json(['status' => false, 'message' => 'Project is not approved yet'], Response::HTTP_BAD_REQUEST);
         }
 
-        $roleKey = $user->roles->pluck('role_key')->first();
+        $roleKey = $user->hasRole('admin')?'admin':($user->hasRole('project_manager')?'project_manager':($user->hasRole('team_leader')?'team_leader':null));
 
         switch ($roleKey) {
             case 'admin':
@@ -292,20 +311,8 @@ class ProjectController extends Controller
         }
 
         // Fetch users based on role and department
-        $assignedUsers = User::with(['roles', 'departments'])
-            ->whereIn('id', $userId)
-            ->when(! empty($allowedRoles), function ($query) use ($allowedRoles) {
-                $query->whereHas('roles', fn ($q) => $q->whereIn('role_key', $allowedRoles));
-            })
-            ->when($roleKey === 'team_leader', function ($query) use ($user) {
-                $departmentIds = $user->departments->pluck('id');
-                $query->whereDoesntHave('roles', fn ($q) => $q->where('role_key', 'admin'));
-            })
-            ->get();
-
-        if ($assignedUsers->isEmpty()) {
-            return response()->json(['status' => false, 'message' => $errorMessage], Response::HTTP_BAD_REQUEST);
-        }
+        $assignedUsers=$this->projectAssignees($user,$project)->whereIn('users.id',$userId)->get();
+        abort_unless($assignedUsers->count()===count($userId),422,'Choose active PMS members of this project company with an eligible role.');
 
         // For team leader, check department membership
         $results = [];
@@ -439,7 +446,9 @@ class ProjectController extends Controller
                     $fail('A project with this name already exists.');
                 }
             }],
-            'client_id' => [\Illuminate\Validation\Rule::requiredIf(!\App\Modules\Pms\Services\PmsVisibility::unrestricted()),'nullable','integer','exists:pms_clients,id'],
+            'internal_project' => ['sometimes','boolean'],
+            'company_id' => [\Illuminate\Validation\Rule::requiredIf($request->boolean('internal_project')), 'nullable','integer',\Illuminate\Validation\Rule::in(\App\Modules\Pms\Services\PmsVisibility::companyIds())],
+            'client_id' => [\Illuminate\Validation\Rule::requiredIf(!$request->boolean('internal_project')&&!\App\Modules\Pms\Services\PmsVisibility::unrestricted()),'nullable','integer','exists:pms_clients,id'],
             'company_name' => ['nullable', 'string', 'max:255'],
             'url' => ['nullable', 'url', 'max:2048'],
             'description' => ['nullable', 'string'],
@@ -455,6 +464,7 @@ class ProjectController extends Controller
             'end_date.after_or_equal' => 'End Date must be the same as or later than the Start Date.',
         ]);
 
+        if($request->boolean('internal_project'))$validatedData['client_id']=null;
         $client = !empty($validatedData['client_id']) ? \App\Modules\Pms\Models\Client::findOrFail($validatedData['client_id']) : null;
         if($client)abort_unless(in_array($client->company_id,\App\Modules\Pms\Services\PmsVisibility::companyIds()),403);
         try {
@@ -483,9 +493,9 @@ class ProjectController extends Controller
             //     $imageUrl = asset('project.png');
             // }
 
-            $companyId = $client?->company_id ?? (\App\Modules\Pms\Services\PmsCompanyContext::selected() ? (\App\Modules\Pms\Services\PmsVisibility::companyIds()[0] ?? null) : (! empty($validatedData['company_name'])
+            $companyId = $client?->company_id ?? ($validatedData['company_id'] ?? (\App\Modules\Pms\Services\PmsCompanyContext::selected() ? (\App\Modules\Pms\Services\PmsVisibility::companyIds()[0] ?? null) : (! empty($validatedData['company_name'])
                 ? Company::firstOrCreate(['name' => trim($validatedData['company_name'])])->id
-                : null));
+                : null)));
             $project = Projects::create([
                 'company_id' => $companyId,
                 'client_id' => $client?->id,
@@ -652,7 +662,9 @@ class ProjectController extends Controller
                     $fail('A project with this name already exists.');
                 }
             }],
-            'client_id' => [\Illuminate\Validation\Rule::requiredIf(!\App\Modules\Pms\Services\PmsVisibility::unrestricted()),'nullable','integer','exists:pms_clients,id'],
+            'internal_project' => ['sometimes','boolean'],
+            'company_id' => [\Illuminate\Validation\Rule::requiredIf($request->boolean('internal_project')), 'nullable','integer',\Illuminate\Validation\Rule::in(\App\Modules\Pms\Services\PmsVisibility::companyIds())],
+            'client_id' => [\Illuminate\Validation\Rule::requiredIf(!$request->boolean('internal_project')&&!\App\Modules\Pms\Services\PmsVisibility::unrestricted()),'nullable','integer','exists:pms_clients,id'],
             'company_name' => ['nullable', 'string', 'max:255'],
             'description' => ['nullable', 'string'],
             'url' => ['nullable', 'url', 'max:2048'],
@@ -673,6 +685,9 @@ class ProjectController extends Controller
             $removed=$existing->departments()->whereNotIn('pms_departments.id',$validatedData['department_ids']??[])->pluck('pms_departments.id');
             abort_if($existing->tasks()->whereIn('department_id',$removed)->exists()||$existing->sprints()->whereIn('department_id',$removed)->exists(),422,'Departments containing tasks or sprints cannot be removed from the project.');
         }
+        if($request->boolean('internal_project'))$validatedData['client_id']=null;
+        $targetCompany=!empty($validatedData['client_id'])?\App\Modules\Pms\Models\Client::findOrFail($validatedData['client_id'])->company_id:($validatedData['company_id']??$existing->company_id);
+        abort_if($targetCompany!=$existing->company_id&&($existing->tasks()->exists()||$existing->sprints()->exists()),422,'A project with tasks or sprints cannot move to another company.');
         if(!empty($validatedData['client_id'])){ $chosen=\App\Modules\Pms\Models\Client::findOrFail($validatedData['client_id']);abort_unless(in_array($chosen->company_id,\App\Modules\Pms\Services\PmsVisibility::companyIds()),403); }
         try {
             if ($request->image != null) {
@@ -689,14 +704,11 @@ class ProjectController extends Controller
             }
             // update the
             $project = Projects::findOrFail($id);
-            if(array_key_exists('client_id',$validatedData)){
+            if(!empty($validatedData['client_id'])){
                 $client=\App\Modules\Pms\Models\Client::findOrFail($validatedData['client_id']);
-                abort_unless(in_array($client->company_id,\App\Modules\Pms\Services\PmsVisibility::companyIds()),403);
                 $project->client_id=$client->id;$project->company_id=$client->company_id;
-            } elseif(!$project->client_id){
-            $project->company_id = \App\Modules\Pms\Services\PmsCompanyContext::selected() ? (\App\Modules\Pms\Services\PmsVisibility::companyIds()[0] ?? null) : (! empty($validatedData['company_name'])
-                ? Company::firstOrCreate(['name' => trim($validatedData['company_name'])])->id
-                : null);
+            } elseif($request->boolean('internal_project')){
+                $project->client_id=null;$project->company_id=$validatedData['company_id'];
             }
             $project->name = $validatedData['name'];
             $project->description = $validatedData['description'] ?? null;

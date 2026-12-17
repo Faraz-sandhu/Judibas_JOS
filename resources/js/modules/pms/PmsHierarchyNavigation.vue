@@ -33,7 +33,7 @@ function load():Promise<void>{
  pendingLoad=(async()=>{try{
   const response=await withoutPmsLoader(()=>pmsFetch('/pms/api/hierarchy',{headers:{Accept:'application/json'}}));
   const data=await response.json();if(!response.ok)throw Error(data.message||'Unable to load workspace.');
-  showCompanies.value=data.show_companies===true;companies.value=data.companies||[];legacy.value=data.unassigned_projects||[];loaded.value=true;
+  showCompanies.value=false;companies.value=data.companies||[];legacy.value=data.unassigned_projects||[];loaded.value=true;
  }catch(e){error.value=(e as Error).message;}finally{loading.value=false;pendingLoad=null;}})();
  return pendingLoad;
 }

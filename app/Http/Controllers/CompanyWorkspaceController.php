@@ -36,6 +36,11 @@ class CompanyWorkspaceController extends Controller
             abort_unless($company, 404, 'Company workspace not found.');
             abort_unless(PlatformAccess::administrator($r) || in_array($company['id'], ProductCompanyAccess::ids($r->user()->id,$product), true), 403, 'This company is not assigned to you.');
         }
+        if($workspace==='pms'){
+            \App\Modules\Pms\Services\PmsAccess::authorize($r);
+            $query=$r->except(['workspace_company','workspace_group']);
+            return redirect('/pms'.($query?'?'.http_build_query($query):''));
+        }
         $id = $company['id'] ?? 'all';
         $r->attributes->set('workspace.root', '/'.$workspace);
         $r->attributes->set('workspace.company', ['product' => $workspace, 'id' => $id, 'slug' => $companySlug]);

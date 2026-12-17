@@ -21,6 +21,7 @@ class UserProductAccess
   'canteen_role'=>'sometimes|in:employee,admin,kitchen,cashier',
   'canteen_level_ids'=>'sometimes|array|max:100','canteen_level_ids.*'=>'nullable|integer|exists:canteen_levels,id',
   'communication_admin'=>'sometimes|boolean','group_ids'=>'sometimes|array|max:100','group_ids.*'=>'integer|distinct|exists:communication_conversations,id',
+  'pms_company_ids'=>'sometimes|array|max:100','pms_company_ids.*'=>'integer|distinct|exists:pms_companies,id',
   'pms_task_ids'=>'sometimes|array|max:100','pms_task_ids.*'=>'integer|distinct|exists:pms_tasks,id',
   'pms_role_ids'=>'sometimes|array','pms_role_ids.*'=>'integer|distinct|exists:pms_roles,id',
   'pms_department_ids'=>'sometimes|array','pms_department_ids.*'=>'integer|distinct|exists:pms_departments,id',
@@ -33,7 +34,7 @@ class UserProductAccess
    if(array_diff(array_keys($map),$v['product_slugs'])||array_diff($v['product_slugs'],array_keys($map)))throw \Illuminate\Validation\ValidationException::withMessages(['product_company_ids'=>'Configure company access separately for every selected product.']);
    $union=array_values(array_unique(array_merge([], ...array_values($map))));
    if(array_diff($union,$v['company_ids'])||array_diff($v['company_ids'],$union))throw \Illuminate\Validation\ValidationException::withMessages(['company_ids'=>'Company memberships must match the selected product assignments.']);
-   foreach(['communication','projects','accounts','canteen','cv-bank','daymark','inventory'] as $slug)if(in_array($slug,$v['product_slugs'])&&!count($map[$slug]))throw \Illuminate\Validation\ValidationException::withMessages(['product_company_ids.'.$slug=>'Select at least one company for this product.']);
+   foreach(['communication','accounts','canteen','cv-bank','daymark','inventory'] as $slug)if(in_array($slug,$v['product_slugs'])&&!count($map[$slug]))throw \Illuminate\Validation\ValidationException::withMessages(['product_company_ids.'.$slug=>'Select at least one company for this product.']);
    \App\Services\ProductCatalogue::validateInvitationCompanies($v);
   }
   if(in_array('inventory',$v['product_slugs'])&&!count(ProductCompanyAccess::selection($v,'inventory')))throw \Illuminate\Validation\ValidationException::withMessages(['company_ids'=>'Select at least one company for IMS.']);
@@ -44,11 +45,11 @@ class UserProductAccess
   if(in_array('cv-bank',$v['product_slugs'])&&!count($v['company_ids'])&&empty($v['judibas_administrator']))throw \Illuminate\Validation\ValidationException::withMessages(['company_ids'=>'Select at least one company for CV Bank.']);
   foreach($v['canteen_level_ids']??[] as $company=>$level)if($level!==null&&$level!==''){if(!in_array('canteen',$v['product_slugs'])||!in_array($company,$canteenCompanies)||!DB::table('canteen_levels')->where('id',$level)->where('company_id',$company)->where('active',true)->exists())throw \Illuminate\Validation\ValidationException::withMessages(['canteen_level_ids'=>'Choose an active benefit level belonging to each selected company.']);}
   if(in_array('canteen',$v['product_slugs'])&&!count($v['company_ids'])) throw \Illuminate\Validation\ValidationException::withMessages(['company_ids'=>'Select at least one company for Canteen.']);
-  if(in_array('projects',$v['product_slugs'])&&!count($v['company_ids'])) throw \Illuminate\Validation\ValidationException::withMessages(['company_ids'=>'Select at least one company for PMS.']);
   if(in_array('communication',$v['product_slugs'])&&!count($v['company_ids'])) throw \Illuminate\Validation\ValidationException::withMessages(['company_ids'=>'Select at least one company for Communication.']);
   if(in_array('projects',$v['product_slugs'])&&array_key_exists('pms_role_ids',$v)&&!count($v['pms_role_ids'])) throw \Illuminate\Validation\ValidationException::withMessages(['pms_role_ids'=>'Select at least one PMS role.']);
+  if(count($v['pms_company_ids']??[])&&!in_array('projects',$v['product_slugs']))throw \Illuminate\Validation\ValidationException::withMessages(['pms_company_ids'=>'Company membership requires PMS access.']);
   if(count($v['pms_task_ids']??[])&&!in_array('projects',$v['product_slugs']))throw \Illuminate\Validation\ValidationException::withMessages(['pms_task_ids'=>'Task assignments require PMS access.']);
-  if(count($v['pms_task_ids']??[])&&DB::table('pms_tasks')->join('pms_projects','pms_projects.id','=','pms_tasks.project_id')->join('pms_companies','pms_companies.id','=','pms_projects.company_id')->whereIn('pms_tasks.id',$v['pms_task_ids'])->whereNotNull('platform_company_id')->whereNotIn('platform_company_id',$pmsCompanies)->exists())throw \Illuminate\Validation\ValidationException::withMessages(['pms_task_ids'=>'Task assignments must belong to the selected PMS companies.']);
+  if(count($v['pms_task_ids']??[])&&DB::table('pms_tasks')->join('pms_projects','pms_projects.id','=','pms_tasks.project_id')->join('pms_companies','pms_companies.id','=','pms_projects.company_id')->whereIn('pms_tasks.id',$v['pms_task_ids'])->whereNotIn('pms_projects.company_id',$v['pms_company_ids']??[])->where(fn($q)=>$q->whereNull('platform_company_id')->orWhereNotIn('platform_company_id',$pmsCompanies))->exists())throw \Illuminate\Validation\ValidationException::withMessages(['pms_task_ids'=>'Task assignments must belong to the selected PMS companies.']);
   foreach($v['group_ids']??[] as $id) if(!in_array('communication',$v['product_slugs'])||!DB::table('communication_conversations')->where('id',$id)->where('kind','group')->whereIn('company_id',$commCompanies)->exists()) throw \Illuminate\Validation\ValidationException::withMessages(['group_ids'=>'Groups must belong to selected Communication companies.']);
  }
  /** Called inside the caller's transaction. Product removal preserves historical work and role assignments. */
@@ -87,6 +88,7 @@ class UserProductAccess
   if(in_array('accounts',$slugs)&&!$user->judibas_administrator){$role=$v['accounting_role']??DB::table('accounting_members')->where('user_id',$user->id)->value('role')??'viewer';DB::table('accounting_members')->updateOrInsert(['user_id'=>$user->id],['role'=>$role,'updated_at'=>now()]);}
   if(in_array('daymark',$slugs)&&!$user->judibas_administrator)\App\Modules\Daymark\Services\Access::sync($user,array_replace($v,['product_slugs'=>$slugs,'company_ids'=>ProductCompanyAccess::selection($v,'daymark')]));
   if(in_array('projects',$slugs)) {
+   foreach($v['pms_company_ids']??[] as $company)DB::table('pms_company_members')->insertOrIgnore(['company_id'=>$company,'user_id'=>$user->id,'created_at'=>now(),'updated_at'=>now()]);
    $pms=\App\Modules\Pms\Models\User::withoutGlobalScopes()->findOrFail($user->id);
    foreach($v['pms_task_ids']??[] as $taskId){$task=\App\Modules\Pms\Models\Tasks::withoutGlobalScopes()->findOrFail($taskId);$task->users()->syncWithoutDetaching([$user->id=>['assigned_by'=>null]]);if($task->project_id)\App\Modules\Pms\Models\Projects::withoutGlobalScopes()->find($task->project_id)?->users()->syncWithoutDetaching([$user->id=>['assigned_by'=>null]]);}
    foreach(['pms_role_ids'=>'roles','pms_department_ids'=>'departments'] as $key=>$relation) if(array_key_exists($key,$v)) {if($merge)$pms->$relation()->syncWithoutDetaching($v[$key]);else $pms->$relation()->sync($v[$key]);}

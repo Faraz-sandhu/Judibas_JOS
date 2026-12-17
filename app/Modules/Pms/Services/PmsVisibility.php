@@ -7,9 +7,9 @@ class PmsVisibility {
  public static function allProjects():bool {return self::unrestricted()||PmsAccess::allows(request(),'project-view-all');}
  public static function companyIds():array {
   if(request()->attributes->has('pms.company_ids'))return request()->attributes->get('pms.company_ids');
-  $query=DB::table('pms_companies')->whereNotNull('platform_company_id');
+  $query=DB::table('pms_companies')->where(fn($q)=>$q->whereNotNull('platform_company_id')->orWhere('managed_in_pms',true));
   $allowed=PmsCompanyContext::platformIds();
-  if($allowed!==null)$query->whereIn('platform_company_id',$allowed);
+  if($allowed!==null)$query->where(fn($q)=>$q->whereIn('platform_company_id',$allowed)->orWhereIn('id',DB::table('pms_company_members')->where('user_id',PmsAuth::id())->select('company_id')));
   if($selected=PmsCompanyContext::selected())$query->where('platform_company_id',$selected->id);
   $ids=$query->pluck('id')->all();
   request()->attributes->set('pms.company_ids',$ids);return $ids;
@@ -44,14 +44,21 @@ class PmsVisibility {
  public static function syncCompanies():void {
   $changed=false;
   foreach(DB::table('communication_companies')->whereNotIn('id',DB::table('pms_companies')->whereNotNull('platform_company_id')->select('platform_company_id'))->get() as $c){
-   $legacy=DB::table('pms_companies')->whereNull('platform_company_id')->whereRaw('LOWER(name) = ?',[mb_strtolower($c->name)])->first();
+   $legacy=DB::table('pms_companies')->whereNull('platform_company_id')->where('managed_in_pms',false)->whereRaw('LOWER(name) = ?',[mb_strtolower($c->name)])->first();
    if($legacy)DB::table('pms_companies')->where('id',$legacy->id)->update(['platform_company_id'=>$c->id,'name'=>$c->name,'updated_at'=>now()]);
-   else DB::table('pms_companies')->insertOrIgnore(['name'=>$c->name,'platform_company_id'=>$c->id,'status'=>true,'created_at'=>now(),'updated_at'=>now()]);
+   else DB::table('pms_companies')->insertOrIgnore(['name'=>self::sharedCompanyName($c),'platform_company_id'=>$c->id,'status'=>true,'created_at'=>now(),'updated_at'=>now()]);
    $changed=true;
   }
-  foreach(DB::table('pms_companies')->join('communication_companies','communication_companies.id','=','pms_companies.platform_company_id')->whereColumn('pms_companies.name','<>','communication_companies.name')->get(['pms_companies.id','communication_companies.name']) as $c){DB::table('pms_companies')->where('id',$c->id)->update(['name'=>$c->name,'updated_at'=>now()]);$changed=true;}
+  foreach(DB::table('pms_companies')->join('communication_companies','communication_companies.id','=','pms_companies.platform_company_id')->whereColumn('pms_companies.name','<>','communication_companies.name')->get(['pms_companies.id','pms_companies.name as current_name','communication_companies.name','communication_companies.id as platform_id']) as $c){$name=self::sharedCompanyName((object)['id'=>$c->platform_id,'name'=>$c->name],$c->id);if($name!==$c->current_name){DB::table('pms_companies')->where('id',$c->id)->update(['name'=>$name,'updated_at'=>now()]);$changed=true;}}
   if($changed)request()->attributes->remove('pms.company_ids');
  }
- public static function assignees(Builder $q,?int $companyId):void {if(!$companyId)return;$platform=DB::table('pms_companies')->where('id',$companyId)->value('platform_company_id');if(!$platform){$q->whereRaw('1=0');return;}$q->where(fn(Builder $u)=>$u->where(function($scoped)use($platform){\App\Services\ProductCompanyAccess::users($scoped,'projects',[(int)$platform]);})->orWhere('users.judibas_administrator',true)->orWhereHas('roles',fn($r)=>$r->where('role_key','admin')));}
+ private static function sharedCompanyName(object $company,?int $except=null):string {
+  $name=$company->name;$attempt=0;
+  while(DB::table('pms_companies')->when($except,fn($q)=>$q->where('id','<>',$except))->whereRaw('LOWER(name) = ?',[mb_strtolower($name)])->exists()){
+   $suffix=' (shared '.$company->id.($attempt?'-'.$attempt:'').')';$name=mb_substr($company->name,0,255-mb_strlen($suffix)).$suffix;$attempt++;
+  }
+  return $name;
+ }
+ public static function assignees(Builder $q,?int $companyId):void {$q->where('users.is_active',true)->where(fn($member)=>$member->whereIn('users.id',DB::table('user_product_access')->where('product_slug','projects')->select('user_id'))->orWhere('users.judibas_administrator',true));if(!$companyId)return;$platform=DB::table('pms_companies')->where('id',$companyId)->value('platform_company_id');if(!$platform){$q->where(fn($u)=>$u->where(fn($member)=>$member->whereIn('users.id',DB::table('pms_company_members')->where('company_id',$companyId)->select('user_id'))->whereIn('users.id',DB::table('user_product_access')->where('product_slug','projects')->select('user_id')))->orWhere('users.judibas_administrator',true)->orWhereHas('roles',fn($r)=>$r->where('role_key','admin')));return;}$q->where(fn(Builder $u)=>$u->where(function($scoped)use($platform){\App\Services\ProductCompanyAccess::users($scoped,'projects',[(int)$platform]);})->orWhereIn('users.id',DB::table('pms_company_members')->where('company_id',$companyId)->select('user_id'))->orWhere('users.judibas_administrator',true)->orWhereHas('roles',fn($r)=>$r->where('role_key','admin')));}
  public static function department(int $projectId,int $departmentId):void {abort_unless(DB::table('pms_department_project')->where('project_id',$projectId)->where('department_id',$departmentId)->exists(),422,'Select a department linked to this project.');}
 }

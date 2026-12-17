@@ -240,3 +240,11 @@
  display:inline-flex;align-items:center;justify-content:center;align-self:flex-start;height:24px;min-height:24px;margin-top:0;line-height:1;
 }
 .pms-workspace .pms-sidebar .pms-hierarchy-nav .pms-tree-eye>.ti{display:inline-flex;align-items:center;justify-content:center;height:24px;line-height:1;margin:0}
+
+/* Tree labels must not inherit the large navigation-button box. */
+.pms-workspace .pms-sidebar .pms-hierarchy-nav .pms-hierarchy-client>summary{display:grid;grid-template-columns:18px minmax(0,1fr) 24px 16px;align-items:start;gap:6px;padding:8px 4px;min-height:38px}
+.pms-workspace .pms-sidebar .pms-hierarchy-nav .pms-hierarchy-project>summary{display:grid;grid-template-columns:minmax(0,1fr) 24px 16px;align-items:start;gap:6px;padding:8px 4px;min-height:38px}
+.pms-workspace .pms-sidebar .pms-hierarchy-nav summary>button.pms-tree-label{display:block;min-height:0;height:auto;width:100%;margin:0;padding:0;border:0;background:transparent;box-shadow:none;border-radius:0;text-align:left;font-size:12px;line-height:20px;white-space:normal;overflow-wrap:anywhere}
+.pms-workspace .pms-sidebar .pms-hierarchy-nav .pms-hierarchy-client>summary>.ti:first-child{display:inline-flex;align-items:center;justify-content:center;width:18px;height:20px;line-height:20px;margin:0}
+.pms-workspace .pms-sidebar .pms-hierarchy-nav summary>.pms-tree-eye,.pms-workspace .pms-sidebar .pms-hierarchy-nav summary>.pms-tree-chevron{align-self:start;display:inline-flex;align-items:center;justify-content:center;height:20px;min-height:20px;margin:0;padding:0;line-height:20px}
+.pms-workspace .pms-sidebar .pms-hierarchy-nav summary>.pms-tree-eye>.ti{height:20px;line-height:20px;margin:0}

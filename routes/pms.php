@@ -10,6 +10,9 @@ Route::get('/pms/invitation/{token}',[\App\Modules\Pms\Http\Controllers\Invitati
 Route::post('/pms/invitation/{token}',[\App\Modules\Pms\Http\Controllers\InvitationController::class,'completeJoin'])->name('pms.invitations.join.complete');
 Route::get('/pms',[WorkspaceController::class,'page'])->name('pms.workspace');
 Route::prefix('pms/api')->name('pms.')->middleware(\App\Modules\Pms\Http\Middleware\AuthorizeWorkspace::class)->group(function(){
+ Route::get('companies',[\App\Modules\Pms\Http\Controllers\CompanyController::class,'index']);
+ Route::post('companies',[\App\Modules\Pms\Http\Controllers\CompanyController::class,'save']);
+ Route::post('companies/{company}',[\App\Modules\Pms\Http\Controllers\CompanyController::class,'save']);
  Route::get('hierarchy-board',[\App\Modules\Pms\Http\Controllers\HierarchyBoardController::class,'index']);
  Route::patch('hierarchy-board/tasks/{task}/status',[\App\Modules\Pms\Http\Controllers\HierarchyBoardController::class,'move']);
  Route::get('hierarchy',[\App\Modules\Pms\Http\Controllers\ClientController::class,'hierarchy']);
@@ -17,6 +20,7 @@ Route::prefix('pms/api')->name('pms.')->middleware(\App\Modules\Pms\Http\Middlew
  Route::post('clients',[\App\Modules\Pms\Http\Controllers\ClientController::class,'save']);
  Route::post('clients/{client}',[\App\Modules\Pms\Http\Controllers\ClientController::class,'save']);
  Route::delete('clients/{client}',[\App\Modules\Pms\Http\Controllers\ClientController::class,'destroy']);
+ Route::get('projects/{project}/assignees',[\App\Modules\Pms\Http\Controllers\ProjectController::class,'assigneeOptions']);
  Route::get('projects/{project}/departments',[\App\Modules\Pms\Http\Controllers\ProjectController::class,'projectDepartments']);
  Route::get('projects/{project}/task-list', \App\Modules\Pms\Http\Controllers\ProjectTaskListController::class);
  Route::post('invitations/{token}/respond',[\App\Modules\Pms\Http\Controllers\InvitationController::class,'respond']);
@@ -80,6 +84,7 @@ Route::prefix('pms/api')->name('pms.')->middleware(\App\Modules\Pms\Http\Middlew
  Route::post('subtask-approval',function(\Illuminate\Http\Request $request){$actor=\App\Modules\Pms\Services\PmsAuth::user();abort_unless($actor->hasRole('admin')||$actor->hasRole('project_manager')||$actor->hasRole('team_leader'),403);$request->validate(['subtask_id'=>'required|exists:pms_subtasks,id']);$subtask=\App\Modules\Pms\Models\Subtasks::findOrFail($request->subtask_id);app(\App\Modules\Pms\Http\Controllers\TaskController::class)->show((string)$subtask->task_id);$request->merge(['task_id'=>$subtask->task_id]);return app(\App\Modules\Pms\Http\Controllers\SubtaskController::class)->subTaskApprovalUpdate($request);});
  Route::get('realtime/config',fn()=>response()->json(\App\Modules\Pms\Services\PmsRealtime::clientConfig()));
  Route::get('dashboard/deadlines',[\App\Modules\Pms\Http\Controllers\DashboardController::class,'deadlines']);
+ Route::get('dashboard/details',[\App\Modules\Pms\Http\Controllers\DashboardController::class,'details']);
  Route::get('dashboard/bundle',[\App\Modules\Pms\Http\Controllers\DashboardController::class,'bundle']);
  Route::get('dashboard/table',[\App\Modules\Pms\Http\Controllers\DashboardController::class,'index']);
  Route::get('dashboard',[\App\Modules\Pms\Http\Controllers\DashboardController::class,'dashboard']);

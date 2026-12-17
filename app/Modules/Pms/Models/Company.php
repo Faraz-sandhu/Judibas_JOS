@@ -17,7 +17,7 @@ class Company extends Model
     }
 
     protected $table='pms_companies';
-    protected $fillable = ['name', 'email', 'phone', 'website', 'status'];
+    protected $fillable = ['name', 'email', 'phone', 'website', 'status', 'managed_in_pms'];
 
     protected $casts = ['status' => 'boolean'];
 

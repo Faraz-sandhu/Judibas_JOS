@@ -67,6 +67,9 @@ class PmsCompanyContext
         if ($ids === null) {
             return;
         }
-        \App\Services\ProductCompanyAccess::users($query,'projects',$ids,$column);
+        $query->where(function($q)use($ids,$column){
+            $q->where(function($scope)use($ids,$column){\App\Services\ProductCompanyAccess::users($scope,'projects',$ids,$column);})
+              ->orWhereIn($column,DB::table('pms_company_members')->whereIn('company_id',PmsVisibility::companyIds())->select('user_id'));
+        });
     }
 }

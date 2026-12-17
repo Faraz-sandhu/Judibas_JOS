@@ -22,6 +22,12 @@ class DashboardController extends Controller
         return response()->json(['data' => $data['deadlines'], 'total' => $data['deadline_total'], 'page' => $page, 'per_page' => 20]);
     }
 
+    public function details(Request $request)
+    {
+        $v = $request->validate(['metric'=>'required|string|in:totalProjects,totalTasks,openTasks,completedTasks,ongoingProjectCount,completedProjectCount,cancelledProjectCount,pendingTasksCount,inProgressTasksCount,unassignedTasksCount,adminCount,managerCount,teamLeadCount,employeeCount,teamMembersCount,teamLeadersCount','page'=>'sometimes|integer|min:1|max:100000']);
+        return $this->dashboard(5, 1, $v['metric'], (int)($v['page'] ?? 1));
+    }
+
     public function bundle()
     {
         $summary = $this->dashboard()->getData(true);
@@ -34,7 +40,7 @@ class DashboardController extends Controller
         return view('welcome');
     }
 
-    public function dashboard(int $deadlineLimit = 5, int $deadlinePage = 1)
+    public function dashboard(int $deadlineLimit = 5, int $deadlinePage = 1, ?string $detailMetric = null, int $detailPage = 1)
     {
         Gate::authorize('dashboard-view');
         $user = Auth::user();
@@ -74,7 +80,7 @@ class DashboardController extends Controller
             case $user->hasRole('project_manager'):
                 $view = 'dashboard.analytics.project-manager-dashboard';
                 $departmentIds = $user->departments()->pluck('pms_departments.id');
-                $projectIds = $user->projects()->pluck('pms_projects.id');
+                $projectIds = Projects::where('is_general',false)->pluck('id');
                 $departmentRoleCounts = $this->departmentRoleCounts($departmentIds);
                 $teamMembersCount = (int) $departmentRoleCounts->team_members;
                 $teamLeadersCount = (int) $departmentRoleCounts->team_leaders;
@@ -99,7 +105,7 @@ class DashboardController extends Controller
                 $view = 'dashboard.analytics.teamleader-dashboard';
                 $departmentIds = $user->departments()->pluck('pms_departments.id');
                 $teamMembersCount = (int) $this->departmentRoleCounts($departmentIds)->team_members;
-                $projectIds = $user->projects()->pluck('pms_projects.id');
+                $projectIds = Projects::where('is_general',false)->pluck('id');
                 $projectCount = $projectIds->count();
                 $projectStatusCounts = $this->projectStatusCounts($projectIds);
                 $ongoingProjectCount = $this->sumStatuses($projectStatusCounts, ['pending', 'progress']);
@@ -128,14 +134,16 @@ class DashboardController extends Controller
                 break;
             default:
                 $view = 'dashboard.analytics.team-member-dashboard';
-                $assignedTasks = Tasks::query()->where(fn ($query) => $query
-                    ->whereHas('users', fn ($users) => $users->where('users.id', $user->id))
-                    ->orWhereHas('subtasks.users', fn ($users) => $users->where('users.id', $user->id)));
+                $companyView=\App\Modules\Pms\Services\PmsVisibility::allProjects()||\App\Modules\Pms\Services\PmsVisibility::teamTasks();
+                $visibleProjects=$companyView?Projects::where('is_general',false)->pluck('id'):null;
+                $assignedTasks=Tasks::query();
+                if($companyView)$assignedTasks->whereIn('project_id',$visibleProjects);
+                else $assignedTasks->where(fn($query)=>$query->whereHas('users',fn($users)=>$users->where('users.id',$user->id))->orWhereHas('subtasks.users',fn($users)=>$users->where('users.id',$user->id)));
                 $assignedTaskBreakdown = (clone $assignedTasks)
                     ->select('project_id', 'status', DB::raw('COUNT(*) as total'))
                     ->groupBy('project_id', 'status')
                     ->get();
-                $projectIds = $assignedTaskBreakdown->pluck('project_id')->unique()->values();
+                $projectIds = $visibleProjects??$assignedTaskBreakdown->pluck('project_id')->unique()->values();
                 $taskStatusCounts = $assignedTaskBreakdown->groupBy('status')
                     ->map(fn ($rows) => (int) $rows->sum('total'));
                 $projectStatusCounts = $this->projectStatusCounts($projectIds);
@@ -159,6 +167,11 @@ class DashboardController extends Controller
                 ];
 
                 break;
+        }
+
+        if ($detailMetric !== null) {
+            abort_unless(in_array($detailMetric, ['totalProjects','totalTasks','openTasks','completedTasks'], true) || array_key_exists($detailMetric, $param), 403);
+            return $this->metricDetails($detailMetric, $detailPage, $projectIds, $user);
         }
 
         $chartProjectIds = $projectIds;
@@ -197,6 +210,7 @@ class DashboardController extends Controller
                 ->join('pms_tasks', 'pms_tasks.id', '=', 'pms_task_user.task_id')
                 ->join('users', 'users.id', '=', 'pms_task_user.user_id')
                 ->whereIn('pms_tasks.project_id', $chartProjectIds)
+                ->whereIn('pms_tasks.id',Tasks::query()->select('pms_tasks.id'))
                 ->whereIn('pms_tasks.status', ['pending', 'in_progress', 'in_review'])
                 ->select('users.id', 'users.name', DB::raw('COUNT(DISTINCT pms_tasks.id) as task_count'))
                 ->groupBy('users.id', 'users.name')
@@ -212,7 +226,7 @@ class DashboardController extends Controller
             ->where('status', '!=', 'completed')
             ->with(['project:id,name', 'users:id,name,profile_img'])
             ->orderBy('due_date')->orderBy('id');
-        if (!$canViewTeamWorkload) {
+        if (!\App\Modules\Pms\Services\PmsVisibility::allProjects()&&!\App\Modules\Pms\Services\PmsVisibility::teamTasks()) {
             $deadlineQuery->where(fn ($query) => $query
                 ->whereHas('users', fn ($users) => $users->where('users.id', $user->id))
                 ->orWhereHas('subtasks.users', fn ($users) => $users->where('users.id', $user->id)));
@@ -244,6 +258,42 @@ class DashboardController extends Controller
         ];
 
         return view($view, $param);
+    }
+
+    private function metricDetails(string $metric, int $page, $projectIds, $user)
+    {
+        $people = ['adminCount','managerCount','teamLeadCount','employeeCount','teamMembersCount','teamLeadersCount'];
+        if (in_array($metric, $people, true)) {
+            $query = User::query()->where(function($q){\App\Modules\Pms\Services\PmsCompanyContext::users($q);});
+            if (in_array($metric, ['teamMembersCount','teamLeadersCount'], true)) {
+                $departments = $user->departments()->pluck('pms_departments.id');
+                $query->whereHas('departments', fn($q)=>$q->whereIn('pms_departments.id', $departments));
+            }
+            $role = ['adminCount'=>'admin','managerCount'=>'project_manager','teamLeadCount'=>'team_leader','teamLeadersCount'=>'team_leader'][$metric] ?? null;
+            $query->whereHas('roles', function($q) use($role,$metric) {
+                if ($role) $q->where('role_key',$role);
+                else $q->whereNotIn('role_key', $metric==='teamMembersCount'?['team_leader','project_manager']:['team_leader','admin','project_manager']);
+            });
+            $records = $query->with('roles:id,role_name')->orderBy('users.name')->paginate(15, ['users.id','users.name','users.designation'], 'page', $page);
+            $records->getCollection()->transform(fn($person)=>['id'=>$person->id,'name'=>$person->name,'status'=>$person->roles->pluck('role_name')->implode(', '),'description'=>$person->designation,'href'=>null]);
+        } elseif (in_array($metric, ['totalProjects','ongoingProjectCount','completedProjectCount','cancelledProjectCount'], true)) {
+            $query = Projects::query()->whereIn('id',$projectIds);
+            $statuses = ['ongoingProjectCount'=>['pending','progress'],'completedProjectCount'=>['completed','delivered'],'cancelledProjectCount'=>['cancelled']];
+            if (isset($statuses[$metric])) $query->whereIn('status',$statuses[$metric]);
+            $records = $query->orderBy('name')->paginate(15, ['id','name','status'], 'page', $page);
+            $records->getCollection()->transform(fn($project)=>['id'=>$project->id,'name'=>$project->name,'status'=>$project->status,'description'=>'Project','href'=>$user->can('project-view')?'/pms?section=project-departments&project='.$project->id:null]);
+        } else {
+            $query = Tasks::query()->whereIn('project_id',$projectIds);
+            if (!\App\Modules\Pms\Services\PmsVisibility::allProjects()&&!\App\Modules\Pms\Services\PmsVisibility::teamTasks()) {
+                $query->where(fn($q)=>$q->whereHas('users',fn($u)=>$u->where('users.id',$user->id))->orWhereHas('subtasks.users',fn($u)=>$u->where('users.id',$user->id)));
+            }
+            $statuses = ['pendingTasksCount'=>['pending'],'inProgressTasksCount'=>['in_progress'],'completedTasks'=>['completed'],'openTasks'=>['pending','in_progress','in_review']];
+            if (isset($statuses[$metric])) $query->whereIn('status',$statuses[$metric]);
+            if ($metric==='unassignedTasksCount') $query->whereDoesntHave('users');
+            $records = $query->with('project:id,name')->orderByDesc('id')->paginate(15, ['id','title','status','project_id'], 'page', $page);
+            $records->getCollection()->transform(fn($task)=>['id'=>$task->id,'name'=>$task->title,'status'=>$task->status,'description'=>$task->project?->name,'href'=>$user->can('my-work-view')?'/pms?section=my-work&issue='.$task->id:($user->can('project-view')?'/pms?project='.$task->project_id.'&issue='.$task->id:null)]);
+        }
+        return response()->json(['data'=>$records->items(),'total'=>$records->total(),'page'=>$records->currentPage(),'last_page'=>$records->lastPage()]);
     }
 
     private function projectStatusCounts($projectIds)
@@ -284,7 +334,7 @@ class DashboardController extends Controller
     {
         Gate::authorize('dashboard-view');
         $user = Auth::user();
-        if ($user->hasRole('team_leader')) {
+        if ($user->hasRole('team_leader')&&!\App\Modules\Pms\Services\PmsVisibility::allProjects()) {
             $departmentIds = $user->departments()->pluck('pms_departments.id');
             $teamMembers = User::where(function($q){\App\Modules\Pms\Services\PmsCompanyContext::users($q);})->whereHas('departments', function ($query) use ($departmentIds) {
                 $query->whereIn('pms_departments.id', $departmentIds);
@@ -314,10 +364,8 @@ class DashboardController extends Controller
 
             return response()->json(['data' => $teamMembersData]);
 
-        } elseif ($user->hasRole('project_manager') || $user->hasRole('admin')) {
+        } elseif (\App\Modules\Pms\Services\PmsVisibility::allProjects()) {
             $projects = $this->projectTableQuery()
-                ->when($user->hasRole('project_manager'), fn ($query) => $query
-                    ->whereIn('pms_projects.id', $user->projects()->select('pms_projects.id')))
                 ->get();
 
             return response()->json(['data' => $this->setCompletionPercentages($projects)]);

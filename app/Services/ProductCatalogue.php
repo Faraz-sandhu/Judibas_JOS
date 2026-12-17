@@ -76,6 +76,10 @@ class ProductCatalogue
             if (! $allowed->has($definition['slug']) && ! ($admin && $definition['planned'])) {
                 continue;
             }
+            if($definition['slug']==='projects'){
+                $groups[]=['id'=>$definition['id'],'name'=>$definition['name'],'slug'=>'projects','description'=>'One workspace for projects across your companies','planned'=>false,'externalUrl'=>null,'companies'=>[['name'=>'Skyinfinit','href'=>'/pms']],'allHref'=>null];
+                continue;
+            }
             $productCompanies = $admin ? null : ProductCompanyAccess::ids($request->user()->id,$definition['slug']);
             $external = collect(config('judibas.products'))->firstWhere('slug',$definition['slug'])['external_url'] ?? null;
             $items = [];

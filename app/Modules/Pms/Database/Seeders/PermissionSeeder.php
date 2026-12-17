@@ -80,6 +80,7 @@ class PermissionSeeder extends Seeder
             ['permission_name' => 'Filter Date Summary', 'permission_key' => 'filter-date-summary'],
             ['permission_name' => 'View All Users Summary', 'permission_key' => 'view-all-users-summary'],
 
+            ['permission_name' => 'Manage PMS Companies', 'permission_key' => 'company-manage'],
             // Reports
             ['permission_name' => 'Report View', 'permission_key' => 'report-view'],
             ['permission_name' => 'Branding Settings', 'permission_key' => 'branding-settings'],

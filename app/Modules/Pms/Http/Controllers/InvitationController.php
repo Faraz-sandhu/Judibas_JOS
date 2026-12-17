@@ -213,29 +213,10 @@ class InvitationController extends Controller
 
     public function checkInvitee(Request $request, Tasks $task)
     {
-        $sender = \App\Modules\Pms\Services\PmsAuth::user();
-        abort_unless(
-            $sender->hasAnyPermission(['task-assign', 'my-work-manage-team']) ||
-            $sender->hasRole('admin') || $sender->hasRole('project_manager') || $sender->hasRole('team_leader'),
-            403
-        );
-        abort_unless($sender->hasRole('admin') || $task->project->users()->where('users.id', $sender->id)->exists(), 403);
-        $validated = $request->validate(['email' => ['required', 'email:rfc', 'max:255']]);
-        $email = Str::lower(trim($validated['email']));
-        $employee = User::with(['roles:id,role_key', 'departments:id'])
-            ->whereRaw('LOWER(email) = ?', [$email])
-            ->first(['id', 'name', 'email', 'profile_img', 'status']);
-        $assignable = $employee
-            && (int) $employee->status === 1
-            && ! $employee->roles->contains('role_key', 'admin')
-            && (! $sender->hasRole('team_leader') || $sender->hasRole('admin') || $sender->hasRole('project_manager')
-                || $employee->departments->pluck('id')->intersect($sender->departments->pluck('id'))->isNotEmpty());
-
-        return response()->json([
-            'exists' => (bool) $employee,
-            'employee' => $employee,
-            'assignable' => (bool) $assignable,
-        ]);
+        $eligible=app(TaskController::class)->assignmentCandidates($task);
+        $validated=$request->validate(['email'=>['required','email:rfc','max:255']]);
+        $employee=User::with(['roles:id,role_key','departments:id'])->whereRaw('LOWER(email) = ?',[Str::lower(trim($validated['email']))])->first(['id','name','email','profile_img','status']);
+        return response()->json(['exists'=>(bool)$employee,'employee'=>$employee,'assignable'=>$employee&&(clone $eligible)->whereKey($employee->id)->exists()]);
     }
 
     public function join(string $token)

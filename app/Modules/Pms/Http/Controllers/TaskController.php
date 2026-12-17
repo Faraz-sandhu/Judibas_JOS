@@ -283,11 +283,16 @@ class TaskController extends Controller
         ]);
     }
 
+    public function assignmentCandidates(Tasks $task): Builder
+    {
+        PmsAccess::requirePermission(request(),'task-assign');
+        abort_unless($this->canAccessIssue(Auth::user(),$task),403);
+        return $this->eligibleAssignees(Auth::user(),$task->project?->company_id);
+    }
+
     public function assigneeOptions(Tasks $task)
     {
-        PmsAccess::requirePermission(request(), 'task-assign');
-        abort_unless($this->canAccessIssue(Auth::user(), $task), 403);
-        return response()->json(['users' => $this->eligibleAssignees(Auth::user(),$task->project?->company_id)->orderBy('name')->get(['id','name','email','profile_img'])]);
+        return response()->json(['users'=>$this->assignmentCandidates($task)->orderBy('name')->get(['id','name','email','profile_img'])]);
     }
 
     public function boardUpdate(Request $request, Tasks $task)
@@ -459,7 +464,7 @@ class TaskController extends Controller
     private function eligibleAssignees(User $actor,?int $companyId=null): Builder
     {
         return User::query()->where(function($q)use($companyId){\App\Modules\Pms\Services\PmsVisibility::assignees($q,$companyId);})
-            ->where('status', 1)
+            ->where('status', 1)->where('is_active',true)
             ->whereDoesntHave('roles', fn (Builder $query) => $query->where('role_key', 'admin'))
             ->when(
                 $actor->hasRole('team_leader') && ! $actor->hasRole('admin') && ! $actor->hasRole('project_manager'),
@@ -645,6 +650,8 @@ class TaskController extends Controller
         $assignee = User::findOrFail($validated['user_id']);
         $task = Tasks::findOrFail($validated['task_id']);
         $project = $task->project;
+        abort_unless(User::whereKey($assignee->id)->where('status',1)->where('is_active',true)->where(function($q)use($project){\App\Modules\Pms\Services\PmsVisibility::assignees($q,$project?->company_id);})->exists(),422,'Choose an active member of this project company.');
+
 
         // Authorization check
         if (! $user->hasRole('admin') && ! $user->hasRole('project_manager') && ! $user->hasRole('team_leader')) {
