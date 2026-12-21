@@ -4,13 +4,13 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Http\Request;
 class ResetAccountingCompany extends Command {
- protected $signature='accounting:reset-company {company : Exact company name} {--apply} {--confirm=} {--backup= : Full PostgreSQL custom-format backup file}';
- protected $description='Preview or reset one company accounting; preserve Judibas GOC, memberships and other products.';
+ protected $signature='accounting:reset-company {company : Exact company name} {--apply} {--confirm=} {--backup= : Full PostgreSQL custom-format backup file} {--allow-head-company : Explicitly allow a head-company reset with the usual backup and confirmation checks}';
+ protected $description='Preview or reset one company accounting; preserve memberships and other products. Head-company resets require explicit opt-in.';
  public function handle():int {
   try {
    $company=DB::table('communication_companies')->where('name',$this->argument('company'))->first();
    if(!$company)throw new \RuntimeException('Company not found. Use its exact name.');
-   if(in_array(mb_strtolower(trim($company->name)),['judibas goc','judibas','judibass'],true))throw new \RuntimeException('Judibas GOC/head-company reset is forbidden.');
+   if(in_array(mb_strtolower(trim($company->name)),['judibas goc','judibas','judibass'],true)&&!$this->option('allow-head-company'))throw new \RuntimeException('Judibas GOC/head-company reset requires --allow-head-company; backup and exact confirmation are still required when applying.');
    if(DB::getDriverName()!=='pgsql')throw new \RuntimeException('PostgreSQL required.');
    $id=(int)$company->id;
    $counts=[];foreach(['accounting_accounts','accounting_journals','accounting_invoices','accounting_payments','accounting_parties','accounting_books'] as $t)$counts[$t]=DB::table($t)->where('company_id',$id)->count();
