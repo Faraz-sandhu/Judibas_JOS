@@ -1,4 +1,4 @@
-/** Accounting-only typing policy. Existing saved values are never changed on mount. */
+/** Reference-only accounting typing policy. Saved values are never changed on mount. */
 export function installAccountingTextCase(root: Document = document): () => void {
     let lowercase = false;
     let hint: HTMLElement | null = null, toast: HTMLElement | null = null;
@@ -46,6 +46,7 @@ export function installAccountingTextCase(root: Document = document): () => void
     function field(target: EventTarget | null): Field | null {
         if (!(target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement)) return null;
         if (!target.closest('.ac-workspace, .ac-dialog')) return null;
+        if (!target.matches('[data-accounting-case="reference"]')) return null;
         if (target.disabled || target.readOnly || target.closest('[data-accounting-case="preserve"]')) return null;
         if (target instanceof HTMLInputElement && target.type !== 'text') return null;
         if (['decimal', 'numeric', 'email', 'url', 'tel'].includes(target.inputMode)) return null;
