@@ -57,6 +57,8 @@ Route::post('/admin/api/platform-settings/realtime/test', [\App\Modules\Pms\Http
 Route::get('/communication/api/realtime/config', function (Request $r) { CommunicationAccess::authorize($r); return response()->json(\App\Services\PlatformSettings::clientConfig())->header('Cache-Control','private, no-store'); });
 Route::get('/admin/api/invitations', [\App\Http\Controllers\PlatformInvitationController::class,'index']);
 Route::post('/admin/api/invitations', [\App\Http\Controllers\PlatformInvitationController::class,'store'])->middleware('throttle:communication-invite');
+Route::post('/admin/api/invitations/{id}/update', [\App\Http\Controllers\PlatformInvitationController::class,'update'])->middleware('throttle:communication-invite')->whereNumber('id');
+Route::post('/admin/api/invitations/{id}/link', [\App\Http\Controllers\PlatformInvitationController::class,'regenerateLink'])->middleware('throttle:communication-invite')->whereNumber('id');
 Route::post('/admin/api/invitations/{id}/revoke', [\App\Http\Controllers\PlatformInvitationController::class,'revoke'])->whereNumber('id');
 Route::get('/invitations/{token}', [\App\Http\Controllers\PlatformInvitationController::class,'page']);
 Route::get('/invitations/{token}/details', [\App\Http\Controllers\PlatformInvitationController::class,'details']);

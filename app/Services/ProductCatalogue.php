@@ -24,6 +24,23 @@ class ProductCatalogue
         return $scopes;
     }
 
+    /** External applications have their own users and company permissions. */
+    public static function externalOnly(string $slug): bool
+    {
+        $product = collect(config('judibas.products'))->firstWhere('slug', $slug);
+        return !empty($product['external_url']) && empty($product['workspace']);
+    }
+
+    public static function invitationGroups(): array
+    {
+        $companies = DB::table('communication_companies')->get(['id', 'name']);
+        return collect(config('product-catalogue.groups', []))
+            ->filter(fn ($g) => $g['slug'] === 'accounts')
+            ->map(fn ($g) => ['id' => $g['id'], 'name' => $g['name'], 'slug' => $g['slug'],
+                'company_ids' => $companies->filter(fn ($c) => in_array(mb_strtolower($c->name), array_map('mb_strtolower', $g['companies']), true))->pluck('id')->map(fn ($id) => (int) $id)->values()->all()])
+            ->values()->all();
+    }
+
     public static function validateInvitationCompanies(array $access): void
     {
         $scopes = self::invitationCompanyScopes();
