@@ -50,6 +50,7 @@ class Permissions
             // Preserve existing Accountant capabilities while enabling narrower custom roles.
             'accountant' => ['Accountant', array_values(array_filter($all, fn ($p) => ! in_array($p, ['imprest.manage','imprest.post','notifications.view','chart.delete','sales.reverse','purchases.reverse','payments.reverse','journals.reverse','cash_receipts.reverse','cash_payments.reverse','bank_payments.reverse','bank_receipts.reverse','expense_vouchers.reverse','income_vouchers.reverse','books.manage','roles.manage','workflow.configure','workflow.ceo_approve','workflow.finalize'])))],
             'manager' => ['Accounting Manager', $all],
+            'accounting_admin' => ['Accounting Admin (Temporary)', $all],
             'finance_officer' => ['Finance Officer', $finance],
             'senior_finance_manager' => ['Senior Finance Manager', array_values(array_diff($all, ['roles.manage','workflow.configure','workflow.ceo_approve']))],
             'junior_finance_officer' => ['Junior Finance Officer', ['imprest.view','imprest.create','cash_payments.view','cash_payments.print','journals.view','journals.print','workflow.view','workflow.submit','workflow.upload_signed']],
