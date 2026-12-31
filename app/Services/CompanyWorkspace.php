@@ -54,6 +54,10 @@ class CompanyWorkspace
         }
         $company = collect(self::directory())->firstWhere('id', (int) $id);
 
+        if ($product === 'accounting' && mb_strtolower($company['name'] ?? '') === 'judibas it services') {
+            return '/judibas-it-services';
+        }
+
         return '/'.$product.($company ? '/'.$company['slug'] : '');
     }
 }

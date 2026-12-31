@@ -101,6 +101,9 @@ class ProductCatalogue
             $external = collect(config('judibas.products'))->firstWhere('slug',$definition['slug'])['external_url'] ?? null;
             $items = [];
             foreach ($definition['companies'] as $name) {
+                if (mb_strtolower($name) === 'judibas it services') {
+                    continue;
+                }
                 $company = $companies->get(strtolower($name));
                 if (! $company || ($productCompanies !== null && ! in_array((int)$company->id,$productCompanies,true))) {
                     continue;

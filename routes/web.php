@@ -17,6 +17,13 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/', [PortalController::class, 'index']);
 Route::get('/products', [PortalController::class, 'index']);
+Route::get('/judibas-it-services', function (Request $request) {
+    if ($request->query->has('company_id') || $request->query->has('workspace_group')) {
+        return redirect('/judibas-it-services');
+    }
+    return app(\App\Http\Controllers\CompanyWorkspaceController::class)
+        ->show($request, 'accounting', 'judibas-it-services');
+});
 Route::get('/products/{slug}', [PortalController::class, 'index']);
 Route::get('/careers', [\App\Http\Controllers\CvBankController::class, 'careers']);
 Route::post('/careers/apply', [\App\Http\Controllers\CvBankController::class, 'apply'])->middleware('throttle:10,1');

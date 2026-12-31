@@ -30,6 +30,9 @@ class CatalogueCompanyScope
         $names = [];
         foreach ($groups as $g) {
             foreach ($g['companies'] as $name) {
+                if (mb_strtolower($name) === 'judibas it services') {
+                    continue;
+                }
                 $names[] = mb_strtolower($name);
             }
         }

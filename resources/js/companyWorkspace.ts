@@ -1,6 +1,7 @@
 type WorkspaceCompany={id:number;name:string;slug:string};
 function directory():WorkspaceCompany[]{return window.portal.workspaceCompanies||[];}
 export function workspaceCompany(product:string):string {
+    if(product==='accounting' && location.pathname.replace(/\/$/,'')==='/judibas-it-services') return String(window.portal.companyWorkspace?.id || '');
     const prefix='/'+product+'/';
     if(location.pathname.startsWith(prefix)){
         const slug=location.pathname.slice(prefix.length);
@@ -16,6 +17,7 @@ export function companyWorkspaceHref(product:string,id:string|number):string {
     if(!id)return '/'+product;
     if(String(id)==='all')return '/'+product+'/all';
     const company=directory().find(c=>String(c.id)===String(id));
+    if(product==='accounting' && company?.name.toLowerCase()==='judibas it services') return '/judibas-it-services';
     return company?'/'+product+'/'+company.slug:'/'+product+'?'+(product==='pms'?'workspace_company':'company_id')+'='+encodeURIComponent(id);
 }
 export function replaceCompanyWorkspace(product:string,id:string|number):void {
