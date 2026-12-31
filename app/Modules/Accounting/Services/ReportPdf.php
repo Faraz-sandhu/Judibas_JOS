@@ -5,6 +5,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 class ReportPdf {
  public static function download(Request $r,int $company,string $report,array $headings,$rows){
+  if($report==='ledger' && $r->attributes->has('accounting_ledger_statement'))return LedgerStatementPdf::download($r,$company,$r->attributes->get('accounting_ledger_statement'));
   $options=new Options();$options->set('isRemoteEnabled',false);$options->set('isPhpEnabled',false);$options->set('defaultFont','DejaVu Sans');
   $pdf=new Dompdf($options);
   $name=DB::table('communication_companies')->where('id',$company)->value('name');

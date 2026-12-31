@@ -99,7 +99,15 @@ class FinancialReportsController
             $result += ['opening' => Ledger::money($opening), 'opening_debit' => Ledger::money(max(0, $opening)), 'opening_credit' => Ledger::money(max(0, -$opening)), 'debit' => Ledger::money((int) $total->debit), 'credit' => Ledger::money((int) $total->credit), 'closing' => Ledger::money($opening + (int) $total->debit - (int) $total->credit)];
             $r->attributes->set('accounting_report_summary',array_intersect_key($result,array_flip(['opening','debit','credit','closing'])));
             if (in_array($r->input('export'),['csv','pdf'],true)) {
-                return $this->csv($r, $company, $v['report'], ['Date', 'Journal', 'Account code', 'Account', 'Description', 'Debit', 'Credit', 'Running debit balance','Original currency','Original debit','Original credit','Exchange rate'], $query->get()->map(fn ($l) => [$l->posting_date, $l->number, $l->code, $l->name, $l->remarks, Ledger::money($l->debit_minor), Ledger::money($l->credit_minor), Ledger::money($l->balance_minor),$l->currency,isset($l->foreign_debit_minor)?Ledger::money($l->foreign_debit_minor):'',isset($l->foreign_credit_minor)?Ledger::money($l->foreign_credit_minor):'',$l->exchange_rate]));
+                $statement = $requested === 'ledger' && $r->input('export') === 'pdf';
+                if ($statement) $query->addSelect(['j.kind', 'j.reference', 'l.description as line_description']);
+                $exportRows = $query->get();
+                if ($statement) $r->attributes->set('accounting_ledger_statement', [
+                    'entries' => $exportRows, 'opening_minor' => $opening,
+                    'debit_minor' => (int) $total->debit, 'credit_minor' => (int) $total->credit,
+                    'closing_minor' => $opening + (int) $total->debit - (int) $total->credit,
+                ]);
+                return $this->csv($r, $company, $v['report'], ['Date', 'Journal', 'Account code', 'Account', 'Description', 'Debit', 'Credit', 'Running debit balance','Original currency','Original debit','Original credit','Exchange rate'], $exportRows->map(fn ($l) => [$l->posting_date, $l->number, $l->code, $l->name, $l->remarks, Ledger::money($l->debit_minor), Ledger::money($l->credit_minor), Ledger::money($l->balance_minor),$l->currency,isset($l->foreign_debit_minor)?Ledger::money($l->foreign_debit_minor):'',isset($l->foreign_credit_minor)?Ledger::money($l->foreign_credit_minor):'',$l->exchange_rate]));
             }
             if(in_array($requested,['customer-ledger','supplier-ledger']))$query->addSelect('p.name as party_name');
             $rows = $query->paginate(30, ['*'], 'page', (int)($v['page']??1));
